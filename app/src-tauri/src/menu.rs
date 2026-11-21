@@ -660,7 +660,7 @@ pub async fn build_app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> 
         .item(
             &MenuItemBuilder::new(texts.save_as)
                 .id("save_as")
-                .accelerator("CmdOrCtrl+Alt+s")
+                .accelerator("CmdOrCtrl+Shift+s")
                 .build(app)?,
         )
         .separator()
@@ -1030,7 +1030,7 @@ pub async fn build_app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> 
             &CheckMenuItemBuilder::new(texts.toggle_sidebar)
                 .id("toggle_sidebar")
                 .checked(ACTIVITY_BAR_MENU_CHECKED.load(Ordering::Relaxed))
-                .accelerator("CmdOrCtrl+Shift+S")
+                .accelerator("CmdOrCtrl+Shift+B")
                 .build(app)?,
         )
         .item(

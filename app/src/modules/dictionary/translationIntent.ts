@@ -4,10 +4,7 @@ const CANDIDATE_PATTERNS = [
   /^(?:请)?(?:帮我)?(?:翻译成(?:简体)?中文|翻译为中文|翻译(?:一下)?|翻成中文|译成中文)\s*[：:]?\s*(.+)$/i,
   /^(?:请)?(?:帮我)?(?:把|将)\s*(.+?)\s*(?:翻译成|翻译为|翻译)(?:简体中文|中文|汉语)?[。.!?]*$/i,
   /^(.+?)\s*(?:翻译成|翻译为)(?:简体中文|中文|汉语)[。.!?]*$/i,
-  /^(.+?)\s*(?:是什么意思|是什么含义|怎么翻译|的中文意思(?:是什么)?|(?:用)?中文怎么说)[？?。.!]*$/i,
-  /^(?:please\s+)?translate(?:\s+the\s+(?:word|phrase))?\s*[:：]?\s*(.+?)(?:\s+(?:into|to)\s+(?:simplified\s+)?(?:Chinese|English|Japanese|French|German))?[?.!]*$/i,
-  /^what\s+does\s+(.+?)\s+mean[?.!]*$/i,
-  /^meaning\s+of\s+(.+?)[?.!]*$/i,
+  /^(?:please\s+)?translate(?:\s+the\s+(?:word|phrase))?\s*[:：]?\s*(.+?)(?:\s+(?:into|to)\s+(?:simplified\s+)?Chinese)?[?.!]*$/i,
   /^what\s+is\s+(.+?)\s+in\s+Chinese[?.!]*$/i,
 ]
 

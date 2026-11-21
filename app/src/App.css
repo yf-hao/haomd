@@ -403,13 +403,6 @@ button:disabled {
   to { background-position: 0 0, 240% 50%; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  :root[data-theme='deep-space'] .activity-item.active,
-  :root[data-theme='deep-space'] .sidebar-browser-tab.active {
-    animation: none;
-  }
-}
-
 .activity-icon-file {
   width: 18px;
   height: 18px;
@@ -5214,6 +5207,25 @@ button:disabled {
   background: var(--theme-border-input-strong);
 }
 
+:root[data-theme='deep-space'] .divider-hotzone.editor-preview-divider .divider-rail {
+  background: linear-gradient(
+    180deg,
+    rgba(66, 217, 255, 0.12) 0%,
+    rgba(66, 217, 255, 0.36) 34%,
+    rgba(121, 230, 255, 0.82) 50%,
+    rgba(76, 141, 255, 0.38) 66%,
+    rgba(66, 217, 255, 0.12) 100%
+  );
+  background-size: 100% 220%;
+  animation: deep-space-divider-flow 5.6s linear infinite;
+  box-shadow: 0 0 5px rgba(66, 217, 255, 0.12);
+}
+
+@keyframes deep-space-divider-flow {
+  from { background-position: 0 0%; }
+  to { background-position: 0 100%; }
+}
+
 .divider-hotzone.editor-preview-divider .divider-handle {
   display: none;
 }
@@ -5221,6 +5233,20 @@ button:disabled {
 .divider-hotzone.editor-preview-divider:hover .divider-rail,
 .divider-hotzone.editor-preview-divider.active .divider-rail {
   background: var(--theme-accent-primary-soft);
+}
+
+:root[data-theme='deep-space'] .divider-hotzone.editor-preview-divider:hover .divider-rail,
+:root[data-theme='deep-space'] .divider-hotzone.editor-preview-divider.active .divider-rail {
+  background: linear-gradient(
+    180deg,
+    rgba(66, 217, 255, 0.24) 0%,
+    rgba(66, 217, 255, 0.68) 34%,
+    #79e6ff 50%,
+    rgba(76, 141, 255, 0.72) 66%,
+    rgba(66, 217, 255, 0.24) 100%
+  );
+  background-size: 100% 220%;
+  box-shadow: 0 0 9px rgba(66, 217, 255, 0.3);
 }
 
 /* 状态栏：缩小为一行文字高度的紧凑条 */

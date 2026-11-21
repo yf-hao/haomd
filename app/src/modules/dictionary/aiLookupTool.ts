@@ -8,7 +8,7 @@ export const localDictionaryLookupToolSchema: OpenAIToolDef = {
   type: 'function',
   function: {
     name: LOCAL_DICTIONARY_LOOKUP_TOOL_NAME,
-    description: 'Look up an English word or short phrase in the user\'s configured local dictionary. Use for translation, meaning, definition, examples, or pronunciation requests. Do not use for full sentences or paragraphs.',
+    description: 'Look up an explicitly requested English-to-Chinese translation of a single English word or short phrase (up to six words). Do not use for Chinese terms, programming questions, code identifiers or method names, or requests for meaning, definition, examples, or pronunciation without an explicit translation request.',
     parameters: {
       type: 'object',
       properties: {

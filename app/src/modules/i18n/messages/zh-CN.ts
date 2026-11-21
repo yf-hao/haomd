@@ -444,8 +444,8 @@ export const zhCNMessages: MessageDictionary = {
     deleteEntry: '删除…',
     removeFromFileList: '从文件列表移除',
     removeFolder: '移除文件夹',
-    newFileInCurrentFolder: '在当前文件夹中新建文件',
-    newFolderInCurrentFolder: '在当前文件夹中新建子文件夹',
+    newFileInCurrentFolder: '新建文件',
+    newFolderInCurrentFolder: '新建文件夹',
     refreshCurrentFolder: '刷新当前文件夹',
   },
   outline: {

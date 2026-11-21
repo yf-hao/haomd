@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from 'react'
+import { memo, startTransition, useEffect, useRef, useState } from 'react'
 import type { FileTreeNode } from '../domain/sidebarTree'
 import { FileContextMenu } from './FileContextMenu'
 import { SidebarBackgroundShell } from './SidebarBackgroundShell'
@@ -51,7 +51,7 @@ export type SidebarProps = {
   /** 顶部工具栏：在当前文件夹中新建文件 */
   onToolbarNewFileInCurrentFolder?: () => void
   /** 顶部工具栏：在当前文件夹中新建子文件夹 */
-  onToolbarNewFolderInCurrentFolder?: () => void
+  onToolbarNewFolderInCurrentFolder?: (selectedEntries: FileBrowserEntry[]) => void
   /** 顶部工具栏：刷新当前文件夹 */
   onToolbarRefreshCurrentFolder?: () => void
   /** 行内新建文件：当前处于命名状态的目录 */
@@ -73,6 +73,7 @@ export type SidebarProps = {
   /** 行内重命名：取消 */
   onInlineRenameCancel?: () => void
   activePath?: string | null
+  activeTabPath?: string | null
   panelWidth?: number
   highlightedPaths?: string[]
   onFileVisited?: (path: string) => void
@@ -398,10 +399,11 @@ function InlineRenameRow({ level, isFolder, initialName, onConfirm, onCancel }: 
 }
 
 
-export const Sidebar = memo(function Sidebar({ standaloneFiles, folderRoots, treesByRoot, expanded, onToggle, onFileClick, onDirClick, onClearDirectorySelection, onContextAction, canPaste = false, onToolbarNewFileInCurrentFolder, onToolbarNewFolderInCurrentFolder, onToolbarRefreshCurrentFolder, inlineNewFileDir, onInlineNewFileConfirm, onInlineNewFileCancel, inlineNewFolderDir, onInlineNewFolderConfirm, onInlineNewFolderCancel, inlineRenamePath, onInlineRenameConfirm, onInlineRenameCancel, activePath, panelWidth, highlightedPaths, onFileVisited, onRequestConfirmDeleteFileVirtualFolder, onMoveFile, onNotify }: SidebarProps) {
+export const Sidebar = memo(function Sidebar({ standaloneFiles, folderRoots, treesByRoot, expanded, onToggle, onFileClick, onDirClick, onClearDirectorySelection, onContextAction, canPaste = false, onToolbarNewFileInCurrentFolder, onToolbarNewFolderInCurrentFolder, onToolbarRefreshCurrentFolder, inlineNewFileDir, onInlineNewFileConfirm, onInlineNewFileCancel, inlineNewFolderDir, onInlineNewFolderConfirm, onInlineNewFolderCancel, inlineRenamePath, onInlineRenameConfirm, onInlineRenameCancel, activePath, activeTabPath, panelWidth, highlightedPaths, onFileVisited, onRequestConfirmDeleteFileVirtualFolder, onMoveFile, onNotify }: SidebarProps) {
   const selection = useFileBrowserSelection()
   const selectedPaths = selection.selectedPaths
   const sidebarElement = useRef<HTMLElement | null>(null)
+  const lastAutoSelectedTabPathRef = useRef<string | null>(null)
   const keyboardTarget = useRef<FileBrowserEntry | null>(null)
   const selectClipboardTarget = (event: React.MouseEvent<HTMLElement>) => {
     const element = event.target as HTMLElement
@@ -502,6 +504,27 @@ export const Sidebar = memo(function Sidebar({ standaloneFiles, folderRoots, tre
     if (sidebarElement.current?.isConnected) selection.prune(visibleFileEntries(sidebarElement.current))
   }, [treesByRoot, standaloneFiles, expanded, collapsedFileVirtualFolders,
     fileVirtualFolders, fileVirtualAssignments, selection.prune])
+
+  // Keep the selection aligned with the active tab without scanning the rendered tree.
+  useEffect(() => {
+    if (!activeTabPath) {
+      lastAutoSelectedTabPathRef.current = null
+      return
+    }
+    const activeIdentity = entryKey({ path: activeTabPath, kind: 'tree-file' })
+    if (lastAutoSelectedTabPathRef.current === activeIdentity) return
+    lastAutoSelectedTabPathRef.current = activeIdentity
+    const isInFolderRoot = folderRoots.some((rootPath) => {
+      const rootIdentity = entryKey({ path: rootPath, kind: 'folder-root' })
+      const rootPrefix = rootIdentity.endsWith('/') ? rootIdentity : `${rootIdentity}/`
+      return activeIdentity === rootIdentity || activeIdentity.startsWith(rootPrefix)
+    })
+    const entry: FileBrowserEntry = {
+      path: activeTabPath,
+      kind: isInFolderRoot ? 'tree-file' : 'standalone-file',
+    }
+    startTransition(() => selection.select(entry, [], 'single'))
+  }, [activeTabPath, folderRoots, selection.select])
 
   const closeMenu = () => setMenuState({ visible: false, x: 0, y: 0, target: null })
 
@@ -810,7 +833,8 @@ export const Sidebar = memo(function Sidebar({ standaloneFiles, folderRoots, tre
         if (browserSection !== 'folders') return
         const target = event.target as HTMLElement
         if (!target.closest('.sidebar-body')) return
-        if (target.closest('.sidebar-folder-row, .folder-section-actions, button, input, [role="button"]')) return
+        if (target.closest('.sidebar-folder-row, .tree-row.dir, .folder-section-actions, button, input, [role="button"]')) return
+        selection.clear()
         onClearDirectorySelection?.()
       }}
       onContextMenu={(e) => {
@@ -879,7 +903,7 @@ export const Sidebar = memo(function Sidebar({ standaloneFiles, folderRoots, tre
               onClick={(e) => {
                 e.stopPropagation()
                 e.preventDefault()
-                onToolbarNewFolderInCurrentFolder?.()
+                onToolbarNewFolderInCurrentFolder?.(selection.entries)
               }}
             >
               <SidebarFolderPlusIcon />

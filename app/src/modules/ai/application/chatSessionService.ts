@@ -1120,8 +1120,13 @@ export async function createChatSession(options: StartChatOptions): Promise<Chat
         && !options?.attachments?.length
         ? extractDictionaryTranslationQuery(content)
         : null
+      const canUseLocalDictionaryTool = dictionarySettings.useInAiChat
+        && !!dictionarySettings.mdxPath
+        && sourceDirective.source === 'automatic'
+        && !!dictionaryQuery
+        && providerType === 'openai'
       let dictionaryPreflight: { query: string; entry: Awaited<ReturnType<typeof lookupDictionaryEntry>> } | null = null
-      if (dictionaryQuery && dictionarySettings.mdxPath) {
+      if (dictionaryQuery && dictionarySettings.mdxPath && !canUseLocalDictionaryTool) {
         try {
           dictionaryPreflight = {
             query: dictionaryQuery,
@@ -1173,12 +1178,8 @@ export async function createChatSession(options: StartChatOptions): Promise<Chat
           dictionaryPreflight.entry,
         )
       }
-      const canUseLocalDictionaryTool = dictionarySettings.useInAiChat
-        && !!dictionarySettings.mdxPath
-        && sourceDirective.source === 'automatic'
-        && !dictionaryQuery
       if (canUseLocalDictionaryTool && providerType === 'openai') {
-        systemPromptForRequest += '\n\nWhen a user asks for the translation, meaning, definition, example, or pronunciation of an English word or short phrase, call lookup_local_dictionary before answering. Do not use it for full sentences or paragraphs. If it reports an entry, base the answer on it and briefly identify the local dictionary as the source. The UI displays the headword, phonetic, part of speech, and pronunciation buttons above your answer, so do not repeat those header fields. If the tool reports no entry, answer normally using your language knowledge.'
+        systemPromptForRequest += '\n\nThe user explicitly requested an English-to-Chinese translation of this English word or short phrase. Call lookup_local_dictionary before answering. This tool is only for explicit English-to-Chinese translation requests. Never use it for Chinese terms, technical or programming questions, code, identifiers, method names, or requests that only ask for meaning, definition, examples, or pronunciation. If the dictionary has no entry, answer normally using your language knowledge. If it has an entry, base the translation on it and briefly identify the local dictionary as the source. The UI displays the headword, phonetic, part of speech, and pronunciation buttons above your answer, so do not repeat those header fields.'
       }
       if (provider) {
         const reqContext: RequestContext = {

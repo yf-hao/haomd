@@ -446,8 +446,8 @@ export const enUSMessages: MessageDictionary = {
     deleteEntry: 'Delete…',
     removeFromFileList: 'Remove from File List',
     removeFolder: 'Remove Folder',
-    newFileInCurrentFolder: 'Create a new file in the current folder',
-    newFolderInCurrentFolder: 'Create a new subfolder in the current folder',
+    newFileInCurrentFolder: 'New File',
+    newFolderInCurrentFolder: 'New Folder',
     refreshCurrentFolder: 'Refresh current folder',
   },
   outline: {

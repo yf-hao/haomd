@@ -65,7 +65,7 @@ import { useCommandSystem } from '../hooks/useCommandSystem'
 import { useSidebar } from '../hooks/useSidebar'
 import { useSidebarClipboard } from '../hooks/useSidebarClipboard'
 import { useSidebarBatchDelete } from '../hooks/useSidebarBatchDelete'
-import { entryContainsPath, isDirectoryEntry } from '../domain/fileBrowserSelection'
+import { entryContainsPath, isDirectoryEntry, type FileBrowserEntry } from '../domain/fileBrowserSelection'
 import { batchFailureDetails } from '../modules/files/application/fileBatchOperations'
 import { onOpenRecentFile } from '../modules/platform/menuEvents'
 import { copyFsEntry, createFolder, deleteFsEntry, listFolder, writeFile, renameFsEntry } from '../modules/files/service'
@@ -3220,6 +3220,13 @@ export function WorkspaceShell({
     return null
   }
 
+  const handleTabBarClick = useCallback((tabId: string) => {
+    if (tabId !== activeId) {
+      setSelectedFolderPath(null)
+    }
+    setActiveTab(tabId)
+  }, [activeId, setActiveTab])
+
   const handleDirClick = useCallback((path: string) => {
     setSelectedFolderPath(path)
     setActiveWorkspaceDirectoryPath(path)
@@ -3290,13 +3297,18 @@ export function WorkspaceShell({
     setInlineNewFileDir(null)
   }, [])
 
-  const handleToolbarNewFolderInCurrentFolder = useCallback(async () => {
+  const handleToolbarNewFolderInCurrentFolder = useCallback(async (selectedEntries: FileBrowserEntry[]) => {
     if (isCreatingTab) {
       setStatusMessage(t('workspace.creatingTabPleaseWait'))
       return
     }
 
-    let targetFolder = selectedFolderPath
+    const selectedEntry = selectedEntries.length === 1 ? selectedEntries[0] : null
+    let targetFolder = selectedFolderPath ?? (selectedEntry
+      ? isDirectoryEntry(selectedEntry)
+        ? selectedEntry.path
+        : computeDirFromPath(selectedEntry.path)
+      : null)
     if (!targetFolder) {
       if (!isTauriEnv()) {
         setStatusMessage(t('workspace.openFileOrFolderFirst'))
@@ -4646,6 +4658,7 @@ export function WorkspaceShell({
             onMoveFile={handleFileMove}
             canPaste={fileClipboard.canPaste}
             onContextAction={handleSidebarContextAction} activePath={selectedFolderPath ?? activeTab?.path?.replace(/\\/g, '/') ?? null}
+            activeTabPath={activeTab?.path ?? null}
             panelWidth={sidebarWidth}
             highlightedPaths={sidebar.highlightedFiles}
             onFileVisited={sidebar.markFileVisited}
@@ -5039,7 +5052,7 @@ export function WorkspaceShell({
                 <TabBar
                   tabs={tabs}
                   activeId={activeId}
-                  onTabClick={setActiveTab}
+                  onTabClick={handleTabBarClick}
                   onTabClose={closeTabWithAiSession}
                   onCloseTabs={handleCloseTabs}
                   onRequestSaveAndClose={handleTabSaveAndClose}
@@ -5093,7 +5106,7 @@ export function WorkspaceShell({
                         <TabBar
                           tabs={tabs}
                           activeId={activeId}
-                          onTabClick={setActiveTab}
+                          onTabClick={handleTabBarClick}
                           onTabClose={closeTabWithAiSession}
                           onCloseTabs={handleCloseTabs}
                           onRequestSaveAndClose={handleTabSaveAndClose}
@@ -5129,7 +5142,7 @@ export function WorkspaceShell({
                         <TabBar
                           tabs={tabs}
                           activeId={activeId}
-                          onTabClick={setActiveTab}
+                          onTabClick={handleTabBarClick}
                           onTabClose={closeTabWithAiSession}
                           onCloseTabs={handleCloseTabs}
                           onRequestSaveAndClose={handleTabSaveAndClose}
@@ -5211,7 +5224,7 @@ export function WorkspaceShell({
                         <TabBar
                           tabs={tabs}
                           activeId={activeId}
-                          onTabClick={setActiveTab}
+                          onTabClick={handleTabBarClick}
                           onTabClose={closeTabWithAiSession}
                           onCloseTabs={handleCloseTabs}
                           onRequestSaveAndClose={handleTabSaveAndClose}
