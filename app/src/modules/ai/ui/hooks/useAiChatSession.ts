@@ -13,7 +13,7 @@ import type { UseAiChatResult } from './useAiChat'
 import type { AiChatSessionKey } from '../../application/aiChatSessionService'
 import type { ChatSession, StartChatOptions } from '../../application/chatSessionService'
 import { createChatSession } from '../../application/chatSessionService'
-import { docConversationService, subscribeDocConversationEvents, type DocConversationEvent } from '../../application/docConversationService'
+import { docConversationService, subscribeDocConversationEvents, type DocConversationEvent, type CompressionStatusEvent } from '../../application/docConversationService'
 import { ensureSessionAutoTitle } from '../../application/sessionAutoTitleService'
 import type { DocConversationRecord } from '../../domain/docConversations'
 import { normalizePersistableDocPath } from '../../domain/docPathUtils'
@@ -204,7 +204,7 @@ function buildStateFromPdfSessionRecord(record: PdfChatSessionCfg, entryMode: Ch
   return buildStateFromAiSessionRecord(record as unknown as AiChatSessionCfg, entryMode)
 }
 
-export function useAiChatSession(options: UseAiChatSessionOptions): UseAiChatResult {
+export function useAiChatSession(options: UseAiChatSessionOptions): UseAiChatResult & { compressionStatus: CompressionStatusEvent | null } {
   const {
     sessionKey,
     entryMode,
@@ -252,6 +252,7 @@ export function useAiChatSession(options: UseAiChatSessionOptions): UseAiChatRes
   const [pendingAttachments, setPendingAttachments] = useState<UploadedFileRef[]>([])
   const [uploadingCount, setUploadingCount] = useState(0)
   const [reloadToken, setReloadToken] = useState(0)
+  const [compressionStatus, setCompressionStatus] = useState<CompressionStatusEvent | null>(null)
   const getCurrentMarkdownRef = useRef(getCurrentMarkdown)
   const getCurrentFileNameRef = useRef(getCurrentFileName)
   const getCurrentFilePathRef = useRef(getCurrentFilePath)
@@ -347,6 +348,16 @@ export function useAiChatSession(options: UseAiChatSessionOptions): UseAiChatRes
     const unsubscribe = subscribeDocConversationEvents((event: DocConversationEvent) => {
       if (event.docPath !== sanitizedDocPath) return
 
+      if (event.type === 'compression-status') {
+        setCompressionStatus(event)
+        if (event.phase === 'completed' || event.phase === 'failed' || event.phase === 'timeout') {
+          window.setTimeout(() => {
+            setCompressionStatus((current) => current === event ? null : current)
+          }, event.phase === 'completed' ? 4000 : 8000)
+        }
+        return
+      }
+
       if (event.type === 'cleared') {
         // 清空当前 UI 并触发一次会话重建
         setState(null)
@@ -366,6 +377,10 @@ export function useAiChatSession(options: UseAiChatSessionOptions): UseAiChatRes
       unsubscribe()
     }
   }, [sanitizedDocPath, shouldUsePdfDocPersistence])
+
+  useEffect(() => {
+    setCompressionStatus(null)
+  }, [sanitizedDocPath])
 
   useEffect(() => {
     if (!open) return
@@ -1040,5 +1055,6 @@ export function useAiChatSession(options: UseAiChatSessionOptions): UseAiChatRes
     isUploading: uploadingCount > 0,
     getRecentMessagesForDigest,
     clearCurrentConversation,
+    compressionStatus,
   }
 }

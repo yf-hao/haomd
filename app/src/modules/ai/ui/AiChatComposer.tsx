@@ -38,6 +38,7 @@ export interface AiChatComposerHandle {
 export interface AiChatComposerProps {
   historyIdentity?: string
   loading: boolean
+  sendDisabled?: boolean
   agentMode?: AiChatAgentMode
   onSubmit: (e: FormEvent<HTMLFormElement>) => void
   onInputKeyDown: (e: KeyboardEvent<HTMLTextAreaElement>) => void
@@ -84,6 +85,7 @@ type ComposerState = {
 
 const AiChatComposerToolbar = memo(({
   loading,
+  sendDisabled = false,
   agentMode,
   onStop,
   onChangeRole,
@@ -108,6 +110,7 @@ const AiChatComposerToolbar = memo(({
   onFileChange,
 }: {
   loading: boolean
+  sendDisabled?: boolean
   agentMode: AiChatAgentMode
   onStop: () => void
   onChangeRole?: (roleId: string) => void
@@ -186,6 +189,7 @@ const AiChatComposerToolbar = memo(({
           title={loading ? t('ai.stopGenerating') : t('ai.send')}
           disabled={
             imageGenerationRunning
+            || (sendDisabled && !loading)
             || (!loading
               && (
                 agentMode === 'image_generation'
@@ -208,6 +212,7 @@ const AiChatComposerToolbar = memo(({
 export const AiChatComposer = memo(function AiChatComposer({
   historyIdentity,
   loading,
+  sendDisabled = false,
   agentMode = 'chat',
   onSubmit,
   onInputKeyDown,
@@ -545,7 +550,7 @@ export const AiChatComposer = memo(function AiChatComposer({
     <form
       className="ai-chat-input"
       data-pdf-selection-skip="true"
-      onSubmit={loading ? (e) => e.preventDefault() : onSubmit}
+      onSubmit={loading || sendDisabled ? (e) => e.preventDefault() : onSubmit}
     >
       <div className="ai-chat-input-container">
         {slashHints.isOpen && (
@@ -689,6 +694,7 @@ export const AiChatComposer = memo(function AiChatComposer({
         />
         <AiChatComposerToolbar
           loading={loading}
+          sendDisabled={sendDisabled}
           agentMode={agentMode}
           onStop={onStop}
           onChangeRole={onChangeRole}

@@ -2,6 +2,7 @@ import { chatScrollController } from './chatScrollController'
 import { chatScrollDebug } from './chatScrollDebug'
 import type { FC, FormEvent, KeyboardEvent } from 'react'
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import type { ChatEntryMode, ChatMessageView, ConversationState, EntryContext } from '../domain/chatSession'
 import { getDirKeyFromDocPath, normalizePersistableDocPath } from '../domain/docPathUtils'
 import type { AiChatSessionKey } from '../application/aiChatSessionService'
@@ -14,7 +15,7 @@ import { onNativePaste, onNativePasteImage } from '../../platform/clipboardEvent
 import { AiChatBody } from './AiChatBody'
 import { buildDisplayMessages } from './displayMessageOrder'
 import { base64ToImageDataUrl, base64ToImageFile, readClipboardImageBase64 } from '../platform/clipboardImageService'
-import { tryHandleSlashCommand, parseHistoryRecallCommand } from './aiSlashCommands'
+import { tryHandleSlashCommand, parseHistoryRecallCommand, parseSlashCommand } from './aiSlashCommands'
 import { AiChatCommandBridgeContext } from './AiChatCommandBridgeContext'
 import { ConfirmDialog } from '../../../components/ConfirmDialog'
 import { AiChatHistoryDialog } from './AiChatHistoryDialog'
@@ -164,6 +165,7 @@ export const AiChatPane: FC<AiChatPaneProps> = ({
   const [contextPlaceholderMode, setContextPlaceholderMode] = useState<'none' | 'selection' | 'file'>('none')
   const [attachedImageDataUrl, setAttachedImageDataUrl] = useState<string | null>(null)
   const [slashModalMessage, setSlashModalMessage] = useState<string | null>(null)
+  const [compressionStarting, setCompressionStarting] = useState(false)
   const [historyDialogOpen, setHistoryDialogOpen] = useState(false)
   const [historyDialogDirKey, setHistoryDialogDirKey] = useState<string | null>(null)
   const [agents, setAgents] = useState<AgentProvider[]>([])
@@ -294,6 +296,7 @@ export const AiChatPane: FC<AiChatPaneProps> = ({
     isUploading,
     getRecentMessagesForDigest,
     clearCurrentConversation,
+    compressionStatus,
   } = useAiChatSession({
     sessionKey,
     entryMode,
@@ -600,6 +603,7 @@ export const AiChatPane: FC<AiChatPaneProps> = ({
   }, [currentFilePath, providerType, uploadFiles])
 
   const doSend = async () => {
+    if (compressionStarting || (compressionStatus && ['preparing', 'summarizing-batch', 'summarizing-level2', 'saving', 'already-running'].includes(compressionStatus.phase))) return
     const contentToSend = getDraft()
     const directoryKey = historyDirectoryKey
 
@@ -876,20 +880,27 @@ export const AiChatPane: FC<AiChatPaneProps> = ({
     clearDraft()
     beginNewChatTurnFollow()
 
-    const handled = await tryHandleSlashCommand(contentToSend, {
-      // slash 命令与文档会话保持一致：按目录共享会话
-      docPath: effectiveDocPath,
-      runAppCommand: commandBridge?.runAppCommand,
-      clearCurrentConversation,
-      showModal: (message: string) => setSlashModalMessage(message),
-      getRecentMessagesForDigest: getRecentMessagesForDigest,
-      openHistoryDialog: ({ docPath }) => {
-        const key = docPath ?? historyDirectoryKey
-        setHistoryDialogDirKey(key)
-        setHistoryDialogOpen(true)
-        setHistoryRecallEnabled(true)
-      },
-    })
+    const isCompressCommand = parseSlashCommand(contentToSend)?.cmd === 'compress'
+    if (isCompressCommand) setCompressionStarting(true)
+    let handled: Awaited<ReturnType<typeof tryHandleSlashCommand>>
+    try {
+      handled = await tryHandleSlashCommand(contentToSend, {
+        // slash 命令与文档会话保持一致：按目录共享会话
+        docPath: effectiveDocPath,
+        runAppCommand: commandBridge?.runAppCommand,
+        clearCurrentConversation,
+        showModal: (message: string) => setSlashModalMessage(message),
+        getRecentMessagesForDigest: getRecentMessagesForDigest,
+        openHistoryDialog: ({ docPath }) => {
+          const key = docPath ?? historyDirectoryKey
+          setHistoryDialogDirKey(key)
+          setHistoryDialogOpen(true)
+          setHistoryRecallEnabled(true)
+        },
+      })
+    } finally {
+      if (isCompressCommand) setCompressionStarting(false)
+    }
     if (handled === 'handled') {
       if (contentToSend.trim()) {
         appendAiInputHistory(directoryKey, contentToSend)
@@ -914,11 +925,18 @@ export const AiChatPane: FC<AiChatPaneProps> = ({
     })
   }
 
+  const submitDraft = useCallback(async () => {
+    if (parseSlashCommand(getDraft())?.cmd === 'compress') {
+      flushSync(() => setCompressionStarting(true))
+    }
+    await doSend()
+  }, [doSend, getDraft])
+
   const handleSubmit = useCallback(async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (isComposingRef.current) return
-    await doSend()
-  }, [doSend])
+    await submitDraft()
+  }, [submitDraft])
 
 
   const handleInputKeyDown = async (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -1009,7 +1027,7 @@ export const AiChatPane: FC<AiChatPaneProps> = ({
       if (lockEnterRef.current) return
       e.preventDefault()
       if (loading) return
-      await doSend()
+      await submitDraft()
     }
   }
 
@@ -1480,6 +1498,8 @@ export const AiChatPane: FC<AiChatPaneProps> = ({
           activeDisplayAssistantId={isDifyProvider ? activeTypewriterId : latestStreamingAssistantId}
           historyIdentity={`${sessionKey}:${fullPage ? 'full' : 'dock'}`}
           loading={isProcessing}
+          compressionStatus={compressionStatus}
+          compressionStarting={compressionStarting}
           error={error}
           onDraftChange={clearHistoryBrowse}
           onSubmit={handleSubmit}

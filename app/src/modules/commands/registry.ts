@@ -1006,13 +1006,12 @@ function createAiCommands(ctx: AiCommandContext): CommandRegistry {
           return
         }
         const docPath = getDirKeyFromDocPath(filePath) ?? filePath
-        // fire-and-forget: don't await, let user continue chatting
-        void docConversationService.compressByDocPath(docPath, {
+        // Awaiting keeps the invoking slash command active for its UI-level progress lock;
+        // the async compression work does not block the editor or other application surfaces.
+        await docConversationService.compressByDocPath(docPath, {
           onStatus: (event) => {
             ctx.setStatusMessage(formatCompressionStatusMessage(ctx, event))
           },
-        }).catch((err) => {
-          console.error('[commands] ai_conversation_compress error', err)
         })
       } catch (err) {
         console.error('[commands] ai_conversation_compress error', err)

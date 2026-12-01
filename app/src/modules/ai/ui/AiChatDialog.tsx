@@ -1,5 +1,6 @@
 import type { FC, FormEvent, KeyboardEvent, MouseEventHandler, MouseEvent as ReactMouseEvent } from 'react'
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { getAiChatUiSettings } from '../../settings/editorSettings'
 import type { ChatEntryMode, ChatMessageView, EntryContext } from '../domain/chatSession'
 import { getDirKeyFromDocPath, normalizePersistableDocPath } from '../domain/docPathUtils'
@@ -14,7 +15,7 @@ import { copyTextToClipboard } from '../platform/clipboardService'
 import { insertMarkdownAtCursorBelow, replaceSelectionWithText, createTabAndInsertContent } from '../platform/editorInsertService'
 import { onNativePaste, onNativePasteImage } from '../../platform/clipboardEvents'
 import { base64ToImageDataUrl, base64ToImageFile, readClipboardImageBase64 } from '../platform/clipboardImageService'
-import { tryHandleSlashCommand, parseHistoryRecallCommand } from './aiSlashCommands'
+import { tryHandleSlashCommand, parseHistoryRecallCommand, parseSlashCommand } from './aiSlashCommands'
 import { AiChatCommandBridgeContext } from './AiChatCommandBridgeContext'
 import { ConfirmDialog } from '../../../components/ConfirmDialog'
 import { AiChatHistoryDialog } from './AiChatHistoryDialog'
@@ -136,6 +137,7 @@ export const AiChatDialog: FC<AiChatDialogProps> = ({
   const [contextPlaceholderMode, setContextPlaceholderMode] = useState<'none' | 'selection' | 'file'>('none')
   const [attachedImageDataUrl, setAttachedImageDataUrl] = useState<string | null>(null)
   const [slashModalMessage, setSlashModalMessage] = useState<string | null>(null)
+  const [compressionStarting, setCompressionStarting] = useState(false)
   const [historyDialogOpen, setHistoryDialogOpen] = useState(false)
   const [historyDialogDirKey, setHistoryDialogDirKey] = useState<string | null>(null)
   const [agents, setAgents] = useState<AgentProvider[]>([])
@@ -260,6 +262,7 @@ export const AiChatDialog: FC<AiChatDialogProps> = ({
     removeAttachment,
     isUploading,
     getRecentMessagesForDigest,
+    compressionStatus,
   } = useAiChatSession({
     sessionKey: tabId,
     entryMode,
@@ -560,6 +563,7 @@ export const AiChatDialog: FC<AiChatDialogProps> = ({
   }, [open, providerType, entryMode, initialContext])
 
   const doSend = async () => {
+    if (compressionStarting || (compressionStatus && ['preparing', 'summarizing-batch', 'summarizing-level2', 'saving', 'already-running'].includes(compressionStatus.phase))) return
     const contentToSend = getDraft()
     const directoryKey = activeDirectoryKey ?? '/'
 
@@ -836,19 +840,26 @@ export const AiChatDialog: FC<AiChatDialogProps> = ({
     clearDraft()
     beginNewChatTurnFollow()
 
-    const handled = await tryHandleSlashCommand(contentToSend, {
-      // slash 命令与文档会话保持一致：按目录共享会话
-      docPath: activeDirectoryKey,
-      runAppCommand: commandBridge?.runAppCommand,
-      showModal: (message: string) => setSlashModalMessage(message),
-      getRecentMessagesForDigest: getRecentMessagesForDigest,
-      openHistoryDialog: ({ docPath }) => {
-        const key = docPath ?? activeDirectoryKey ?? '/'
-        setHistoryDialogDirKey(key)
-        setHistoryDialogOpen(true)
-        setHistoryRecallEnabled(true)
-      },
-    })
+    const isCompressCommand = parseSlashCommand(contentToSend)?.cmd === 'compress'
+    if (isCompressCommand) setCompressionStarting(true)
+    let handled: Awaited<ReturnType<typeof tryHandleSlashCommand>>
+    try {
+      handled = await tryHandleSlashCommand(contentToSend, {
+        // slash 命令与文档会话保持一致：按目录共享会话
+        docPath: activeDirectoryKey,
+        runAppCommand: commandBridge?.runAppCommand,
+        showModal: (message: string) => setSlashModalMessage(message),
+        getRecentMessagesForDigest: getRecentMessagesForDigest,
+        openHistoryDialog: ({ docPath }) => {
+          const key = docPath ?? activeDirectoryKey ?? '/'
+          setHistoryDialogDirKey(key)
+          setHistoryDialogOpen(true)
+          setHistoryRecallEnabled(true)
+        },
+      })
+    } finally {
+      if (isCompressCommand) setCompressionStarting(false)
+    }
     if (handled === 'handled') {
       if (contentToSend.trim()) {
         appendAiInputHistory(directoryKey, contentToSend)
@@ -873,10 +884,17 @@ export const AiChatDialog: FC<AiChatDialogProps> = ({
     })
   }
 
+  const submitDraft = useCallback(async () => {
+    if (parseSlashCommand(getDraft())?.cmd === 'compress') {
+      flushSync(() => setCompressionStarting(true))
+    }
+    await doSend()
+  }, [doSend, getDraft])
+
   const handleSubmit = useCallback(async (e: FormEvent) => {
     e.preventDefault()
-    await doSend()
-  }, [doSend])
+    await submitDraft()
+  }, [submitDraft])
 
   const handleCompositionStart = useCallback(() => {
     if (compositionUnlockFrameRef.current != null) {
@@ -968,9 +986,9 @@ export const AiChatDialog: FC<AiChatDialogProps> = ({
       if (now < compositionCommitLockUntilRef.current) return
       e.preventDefault()
       if (loading) return
-      await doSend()
+      await submitDraft()
     }
-  }, [activeDirectoryKey, autoResizeInput, doSend, getDraft, historyCursorRef, inputRef, loading])
+  }, [activeDirectoryKey, autoResizeInput, doSend, getDraft, historyCursorRef, inputRef, loading, submitDraft])
 
   const handleCopy = useCallback(async (content: string) => {
     await copyTextToClipboard(content)
@@ -1427,6 +1445,8 @@ export const AiChatDialog: FC<AiChatDialogProps> = ({
           historyIdentity={`${tabId}:${entryMode}`}
           agentMode={activeAgentMode}
           loading={isProcessing}
+          compressionStatus={compressionStatus}
+          compressionStarting={compressionStarting}
           error={error}
           onDraftChange={clearHistoryBrowse}
           onSubmit={handleSubmit}

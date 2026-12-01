@@ -30,6 +30,7 @@ import type { AiChatComposerHandle } from './AiChatComposer'
 import { AiChatMessagesPane } from './AiChatMessagesPane'
 import type { MessageViewMode } from './AiChatMessagesPane'
 import { AI_CHAT_VIRTUALIZATION_THRESHOLD } from './AiChatVirtualMessageList'
+import type { CompressionStatusEvent } from '../application/docConversationService'
 
 export interface AiChatBodyProps {
   messages: ChatMessageView[]
@@ -38,6 +39,8 @@ export interface AiChatBodyProps {
   activeDisplayAssistantId?: string | null
   historyIdentity?: string
   loading: boolean
+  compressionStatus?: CompressionStatusEvent | null
+  compressionStarting?: boolean
   error: { message: string } | null
   onDraftChange?: () => void
   onSubmit: (e: FormEvent<HTMLFormElement>) => void
@@ -112,6 +115,8 @@ export const AiChatBody: FC<AiChatBodyProps> = ({
   activeDisplayAssistantId,
   historyIdentity,
   loading,
+  compressionStatus,
+  compressionStarting = false,
   error,
   onDraftChange,
   onSubmit,
@@ -495,9 +500,35 @@ export const AiChatBody: FC<AiChatBodyProps> = ({
         />
       </Profiler>
 
+      {(compressionStarting || compressionStatus) && (
+        <div
+          className={`ai-chat-compression-status ${compressionStatus && ['failed', 'timeout'].includes(compressionStatus.phase) ? 'error' : compressionStatus?.phase === 'completed' ? 'success' : ''}`}
+          role="status"
+          aria-live="polite"
+        >
+          {!compressionStatus
+            ? t('commands.conversationCompressPreparing', { seconds: 0 })
+            : compressionStatus.phase === 'preparing'
+            ? t(compressionStatus.elapsedMs >= 30_000 ? 'commands.conversationCompressPreparingSlow' : 'commands.conversationCompressPreparing', { seconds: Math.floor(compressionStatus.elapsedMs / 1000) })
+            : compressionStatus.phase === 'summarizing-batch'
+              ? t(compressionStatus.elapsedMs >= 30_000 ? 'commands.conversationCompressBatchSlow' : 'commands.conversationCompressBatch', { current: compressionStatus.currentBatch ?? 1, total: compressionStatus.totalBatches ?? 1, seconds: Math.floor(compressionStatus.elapsedMs / 1000) })
+              : compressionStatus.phase === 'summarizing-level2'
+                ? t(compressionStatus.elapsedMs >= 30_000 ? 'commands.conversationCompressLevel2Slow' : 'commands.conversationCompressLevel2', { seconds: Math.floor(compressionStatus.elapsedMs / 1000) })
+                : compressionStatus.phase === 'saving'
+                  ? t(compressionStatus.elapsedMs >= 30_000 ? 'commands.conversationCompressSavingSlow' : 'commands.conversationCompressSaving', { seconds: Math.floor(compressionStatus.elapsedMs / 1000) })
+                  : compressionStatus.phase === 'completed'
+                    ? t('commands.conversationCompressed')
+                    : compressionStatus.phase === 'already-running'
+                      ? t('commands.conversationCompressAlreadyRunning', { seconds: Math.floor(compressionStatus.elapsedMs / 1000) })
+                      : compressionStatus.phase === 'timeout'
+                        ? t('commands.conversationCompressTimeout', { seconds: Math.floor(compressionStatus.elapsedMs / 1000) })
+                        : t('commands.conversationCompressFailed')}
+        </div>
+      )}
       <AiChatComposer
         historyIdentity={historyIdentity}
         loading={loading}
+        sendDisabled={compressionStarting || (!!compressionStatus && ['preparing', 'summarizing-batch', 'summarizing-level2', 'saving', 'already-running'].includes(compressionStatus.phase))}
         agentMode={agentMode}
         onSubmit={onSubmit}
         onInputKeyDown={onInputKeyDown}
