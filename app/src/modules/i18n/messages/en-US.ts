@@ -1032,8 +1032,9 @@ export const enUSMessages: MessageDictionary = {
   skills: {
     title: 'Skills',
     importSkill: 'Import Skill',
+    importSkillArchive: 'Import Skill from ZIP',
+    importSkillArchiveDialogTitle: 'Choose a Skill ZIP file',
     importSkillDialogTitle: 'Choose a Skill folder',
-    importSkillHint: 'Choose a folder containing SKILL.md. Only its instructions are imported; linked files and scripts are not.',
     importSkillFailed: 'Failed to import skill',
     loading: 'Loading skills...',
     empty: 'No skills yet. Create one first.',

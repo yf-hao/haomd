@@ -123,3 +123,9 @@ export async function importSkillFromDirectory(sourceDir: string): Promise<Skill
   throw new Error(resp.Err.error.message)
 }
 
+export async function importSkillFromArchive(archivePath: string): Promise<SkillSummary> {
+  const resp = await invoke<BackendResult<SkillSummaryCfg>>('import_skill_from_archive', { archivePath })
+  if ('Ok' in resp) return fromSummaryCfg(resp.Ok.data)
+  throw new Error(resp.Err.error.message)
+}
+

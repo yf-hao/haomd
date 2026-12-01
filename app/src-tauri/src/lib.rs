@@ -188,6 +188,7 @@ macro_rules! app_invoke_handler {
             save_skill,
             delete_skill,
             import_skill_from_directory,
+            import_skill_from_archive,
             list_workflows,
             read_workflow,
             save_workflow,

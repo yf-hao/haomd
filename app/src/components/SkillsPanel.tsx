@@ -5,7 +5,7 @@ import { SkillGenerateDialog } from './SkillGenerateDialog'
 import { useI18n } from '../modules/i18n/I18nContext'
 import type { SkillDocument } from '../modules/skills/domain/types'
 import { createDefaultScript, createDefaultSkill, normalizeSkillBeforeSave } from '../modules/skills/application/skillsService'
-import { pickAndImportSkill } from '../modules/skills/application/skillImportService'
+import { pickAndImportSkill, pickAndImportSkillArchive } from '../modules/skills/application/skillImportService'
 import { deleteSkill, listSkills, readSkill, saveSkill } from '../modules/skills/storage/skillsRepo'
 import { useDesktopTextEditingBridge } from '../hooks/useDesktopTextEditingBridge'
 
@@ -117,6 +117,16 @@ export const SkillsPanel = memo(function SkillsPanel({ panelWidth }: SkillsPanel
     }
   }, [refreshSkills, t])
 
+  const handleImportSkillArchive = useCallback(async () => {
+    setError('')
+    try {
+      const imported = await pickAndImportSkillArchive(t('skills.importSkillArchiveDialogTitle'))
+      if (imported) await refreshSkills(undefined, true)
+    } catch (e) {
+      setError(`${t('skills.importSkillFailed')}: ${String(e)}`)
+    }
+  }, [refreshSkills, t])
+
   const handleOpenRevise = useCallback(() => {
     if (!draft?.id) return
     setAuthoringMode('revise')
@@ -210,6 +220,9 @@ export const SkillsPanel = memo(function SkillsPanel({ panelWidth }: SkillsPanel
             <button type="button" className="notes-action-btn" onClick={handleImportSkill} title={t('skills.importSkill')}>
               ↓
             </button>
+            <button type="button" className="notes-action-btn" onClick={handleImportSkillArchive} title={t('skills.importSkillArchive')}>
+              ZIP
+            </button>
             <button type="button" className="notes-action-btn" onClick={handleOpenGenerate} title={t('skillsAuthoring.generateSkill')}>
               AI
             </button>
@@ -222,7 +235,6 @@ export const SkillsPanel = memo(function SkillsPanel({ panelWidth }: SkillsPanel
         <div className="skills-panel-body">
           <div className="skills-list-pane skills-list-pane-full">
             {error && <div className="skills-import-hint" role="alert">{error}</div>}
-            <div className="skills-import-hint">{t('skills.importSkillHint')}</div>
             {loading ? (
               <div className="skills-empty">{t('skills.loading')}</div>
             ) : skills.length === 0 ? (

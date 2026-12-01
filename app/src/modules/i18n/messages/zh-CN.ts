@@ -1024,8 +1024,9 @@ export const zhCNMessages: MessageDictionary = {
   skills: {
     title: 'Skills',
     importSkill: '导入 Skill',
+    importSkillArchive: '从 ZIP 导入 Skill',
+    importSkillArchiveDialogTitle: '选择 Skill ZIP 文件',
     importSkillDialogTitle: '选择 Skill 文件夹',
-    importSkillHint: '选择包含 SKILL.md 的目录；当前仅导入说明文本，不导入附属文件或脚本。',
     importSkillFailed: '导入 Skill 失败',
     loading: '正在加载 Skills...',
     empty: '还没有 Skill，先新建一个。',
