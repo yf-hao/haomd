@@ -20,6 +20,7 @@ export type PreviewPaneProps = {
   loading?: boolean
   loadingLabel?: string
   filePath?: string | null
+  imaNoteId?: string | null
   foldRegions?: FoldRegion[]
   /** 点击预览中的块时回调对应的源行号 */
   onPreviewLineClick?: (line: number) => void
@@ -63,6 +64,7 @@ function PreviewPaneComponent({
   loading = false,
   loadingLabel,
   filePath,
+  imaNoteId,
   foldRegions,
   onPreviewLineClick,
   onSelectionChange,
@@ -195,6 +197,7 @@ function PreviewPaneComponent({
             ref={markdownViewerRef}
             previewWidth={previewWidth}
             filePath={filePath}
+            imaNoteId={imaNoteId}
             foldRegions={foldRegions}
             onLineClick={onPreviewLineClick}
             onSelectionChange={onSelectionChange}

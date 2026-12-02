@@ -761,6 +761,17 @@ function AppShellContent({
             </svg>
           </button>
 
+          {isTauriEnv() && <button
+            type="button"
+            className={`activity-item activity-item-ima ${activeLeftPanel === 'ima' ? 'active' : ''}`}
+            onClick={() => handleLeftPanelToggle('ima')}
+            aria-pressed={activeLeftPanel === 'ima'}
+            aria-label={t('app.ima')}
+            title={t('app.ima')}
+          >
+            <span className="activity-icon-ima" aria-hidden="true" />
+          </button>}
+
           <div className="activity-bar-bottom">
             <button
               type="button"

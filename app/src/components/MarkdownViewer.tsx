@@ -1,5 +1,7 @@
 import { resolveDocumentMedia } from '../modules/images/resolveDocumentMedia'
 import { resolveDocumentLink } from '../modules/markdown/references/resourcePath'
+import { invoke } from '@tauri-apps/api/core'
+import type { BackendResult } from '../modules/platform/backendTypes'
 import React, { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown'
 import { relocateSrcset } from '../modules/markdown/references/relocateSrcset'
@@ -37,6 +39,7 @@ export interface MarkdownViewerProps {
   documentKey?: string | null
   previewWidth?: number
   filePath?: string | null
+  imaNoteId?: string | null
   foldRegions?: FoldRegion[]
   mode?: MarkdownViewerMode
   /** 当用户点击预览中的某个块时，返回对应的起始行号 */
@@ -570,16 +573,45 @@ function MarkdownNativeMedia({ tag: Tag, node: _node, src, poster, srcSet, ...pr
 // 提取稳定的媒体组件，避免受 foldRegions 变动影响导致视频重刷
 const MarkdownMedia = memo(({ node, filePath, ...props }: any) => {
   const [loadFailed, setLoadFailed] = useState(false)
+  const [proxySrc, setProxySrc] = useState<string | null>(null)
+  const proxyAttemptedRef = useRef(false)
   const altText = props.alt || ''
   const widthMatch = /\(([\d.]+(?:px|%|rem|vw))\)$/.exec(altText)
   const maxWidth = widthMatch ? widthMatch[1] : '100%'
   const cleanAlt = altText.replace(/\(([\d.]+(?:px|%|rem|vw))\)$/, '').trim()
   const src = props.src || ''
-  const finalSrc = resolveDocumentMedia(src, filePath)
+  const finalSrc = proxySrc ?? resolveDocumentMedia(src, filePath)
 
   useEffect(() => {
     setLoadFailed(false)
-  }, [finalSrc])
+    setProxySrc(null)
+    proxyAttemptedRef.current = false
+  }, [src])
+
+  const handleImageError = () => {
+    if (proxySrc || proxyAttemptedRef.current) {
+      setLoadFailed(true)
+      return
+    }
+    let host = ''
+    try { host = new URL(src).hostname.toLowerCase() } catch { /* Local and malformed sources use the normal fallback. */ }
+    const isImaMediaHost = host === 'ima.qq.com'
+      || host.endsWith('.myqcloud.com')
+      || host.endsWith('.qpic.cn')
+      || host.endsWith('.gtimg.cn')
+      || host.endsWith('.qlogo.cn')
+    if (!isImaMediaHost) {
+      setLoadFailed(true)
+      return
+    }
+    proxyAttemptedRef.current = true
+    void invoke<BackendResult<string>>('ima_fetch_image', { sourceUrl: src, noteId: props.imaNoteId ?? null })
+      .then((response) => {
+        if ('Ok' in response) setProxySrc(response.Ok.data)
+        else setLoadFailed(true)
+      })
+      .catch(() => setLoadFailed(true))
+  }
 
   const lowerAlt = cleanAlt.toLowerCase()
   const isAudio = lowerAlt === 'audio' || lowerAlt === '音频' || /\.(mp3|wav|m4a|ogg|flac)$/i.test(src)
@@ -626,7 +658,7 @@ const MarkdownMedia = memo(({ node, filePath, ...props }: any) => {
     )
   }
 
-  return <img {...props} src={finalSrc} srcSet={props.srcSet ? relocateSrcset(props.srcSet, url => resolveDocumentMedia(url, filePath)) : undefined} loading="lazy" alt={cleanAlt} style={{ maxWidth, height: 'auto', display: 'block', margin: '0 auto' }} onError={() => { setLoadFailed(true) }} />
+  return <img {...props} src={finalSrc} srcSet={!proxySrc && props.srcSet ? relocateSrcset(props.srcSet, url => resolveDocumentMedia(url, filePath)) : undefined} loading="lazy" alt={cleanAlt} style={{ maxWidth, height: 'auto', display: 'block', margin: '0 auto' }} onError={handleImageError} />
 })
 
 const DiagramBlock = memo(

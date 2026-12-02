@@ -10,7 +10,7 @@ export interface TemplateOptions {
 const KATEX_CDN = 'https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css'
 const KATEX_CDN_BASE = 'https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/'
 // 使用 UMD 格式，兼容性最好，避免 ES Module 跨域问题
-const MERMAID_CDN = 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js'
+const MERMAID_CDN = 'https://cdn.jsdelivr.net/npm/mermaid@12.4.0/dist/mermaid.min.js'
 // highlight.js CSS 主题（github 风格，与应用浅色主题一致）
 const HLJS_CSS_CDN = 'https://cdn.jsdelivr.net/npm/highlight.js@11/styles/github.min.css'
 
@@ -80,7 +80,7 @@ export function generateHTMLTemplate(options: TemplateOptions): string {
     (function() {
       const initMermaid = function() {
         if (typeof mermaid !== 'undefined') {
-          mermaid.initialize({ startOnLoad: true, theme: 'default' });
+          mermaid.initialize({ startOnLoad: true, layout: 'dagre', theme: 'default', look: 'classic' });
         }
       };
       if (document.readyState === 'loading') {

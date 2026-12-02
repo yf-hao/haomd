@@ -175,6 +175,8 @@ function buildMermaidConfig(
   return {
     startOnLoad: false,
     securityLevel: mermaidConfig.securityLevel,
+    layout: 'dagre' as const,
+    look: 'classic' as const,
     theme: 'base' as const,
     themeVariables: profile === 'export'
       ? buildExportMermaidThemeVariables(exportFontSizePx)

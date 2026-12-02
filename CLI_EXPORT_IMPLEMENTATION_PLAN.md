@@ -60,7 +60,7 @@ haomd export a.md b.md --type html --dir ./site
 - `app/src/modules/export/html/index.tsx` 使用 React SSR 生成 HTML，处理思维导图、Mermaid 和图片，并通过 Tauri 文件服务写入文件。
 - `app/src-tauri/src/word_commands.rs` 读取结构化 Word payload，生成 `.docx`，并处理模板填充。
 
-CLI 必须复用这些转换规则，避免桌面端和 CLI 各自维护一套 Markdown 到 Word/HTML 的转换逻辑。实现前先做 headless 运行验证：当前转换链中存在浏览器 DOM、Tauri `invoke`、Tauri 文件服务和桌面设置访问，不能直接在普通进程中调用。
+CLI 必须复用 Markdown 内容转换规则，避免桌面端和 CLI 各自维护一套正文解析逻辑。第一阶段不渲染 Mermaid、mind 等图表；在 Word/HTML 输出中保留为普通代码块。这样 CLI 不需要捆绑或依赖 Chrome。实现前仍需做 headless 运行验证：当前转换链中存在 DOM、Tauri `invoke`、Tauri 文件服务和桌面设置访问，不能直接在普通进程中调用。
 
 ### 推荐架构
 
@@ -68,7 +68,7 @@ CLI 必须复用这些转换规则，避免桌面端和 CLI 各自维护一套 M
 2. 桌面端继续提供 Tauri 适配层：文件选择、设置读取、文件写入、Rust 命令调用。桌面 UI 的行为保持不变。
 3. CLI 提供命令行适配层：从磁盘读取输入、解析 CLI 参数、读取可用的用户级导出设置和模板、写入目标文件、输出状态和退出码。
 4. Rust DOCX 打包逻辑从 Tauri 命令入口解耦为可由桌面端和 CLI 共用的核心能力。不能要求 CLI 启动整个桌面 WebView。
-5. HTML 的 React SSR、MindElixir、Mermaid 和图片处理要在无窗口环境下运行。对依赖 DOM 的功能提供 headless 实现或明确降级错误，不得静默丢失内容。
+5. HTML 的 React SSR 和图片处理要在无窗口环境下运行。CLI 不调用 MindElixir/Mermaid 渲染器，相关 fenced code block 原样保留为代码块；桌面端现有图表渲染保持不变。
 
 实现阶段可以选择将 headless 转换核心作为可复用 TypeScript 包，并将其运行时随 CLI 一并打包；Rust DOCX 核心作为共享库或随 CLI 分发的内部 worker。技术验证需先确定打包方式在 Windows、macOS、Linux 上都能使用，再固定最终产物布局。公开给用户的入口始终是单一的 `haomd` 命令。
 
@@ -76,8 +76,8 @@ CLI 必须复用这些转换规则，避免桌面端和 CLI 各自维护一套 M
 
 ### 阶段一：CLI 与导出核心技术验证
 
-- 验证 Word 的 Markdown 转换能否在 headless 环境运行，重点检查 DOM 解析、图片、Mermaid 和模板。
-- 验证 HTML 的 React SSR、思维导图、Mermaid 和图片处理能否脱离 Tauri WebView 运行。
+- 验证 Word 的 Markdown 转换能否在 headless 环境运行，重点检查 DOM 解析、图片和模板。
+- 验证 HTML 的 React SSR 和图片处理能否脱离 Tauri WebView 运行；确认 CLI 会保留图表源代码块而不尝试渲染图表。
 - 验证 Rust DOCX 生成逻辑能否由桌面命令和独立 CLI 共用。
 - 确定跨平台打包后的 `haomd` 与内部 worker/runtime 的布局。
 - 若某项高级渲染不能 headless 运行，明确错误或采用与桌面版一致的可控降级，不能另做静默的简化转换。
@@ -135,11 +135,20 @@ CLI 必须复用这些转换规则，避免桌面端和 CLI 各自维护一套 M
 
 ### 步骤 2：先做 headless 转换验证
 
-1. 检查 `app/src/modules/export/word/markdownToWordModel.ts`、`collectAssets.ts`、`renderDiagramAssets.ts` 使用的 DOM、文件读取、图片、Mermaid、Inkscape 和模板依赖。
-2. 检查 `app/src/modules/export/html/index.tsx`、`ExportWrapper.tsx`、`imageHandler.ts`、`template.ts` 对 React SSR、MindElixir、Mermaid、Tauri `dirname` 和 `writeFileNoRecent` 的依赖。
+1. 检查 `app/src/modules/export/word/markdownToWordModel.ts`、`collectAssets.ts`、`renderDiagramAssets.ts` 使用的 DOM、文件读取、图片和模板依赖；确认 CLI 路径可以跳过图表栅格化。
+2. 检查 `app/src/modules/export/html/index.tsx`、`ExportWrapper.tsx`、`imageHandler.ts`、`template.ts` 对 React SSR、MindElixir、Mermaid、Tauri `dirname` 和 `writeFileNoRecent` 的依赖；确认 CLI 路径将 Mermaid/mind 代码块作为普通代码输出。
 3. 编写一个仅在临时目录中运行的 headless spike：输入短 Markdown，分别构造 Word payload、HTML 字符串；验证无 Tauri window 时能工作。
-4. 逐项验证中文、相对图片、数学公式、Mermaid、思维导图、front matter 和 Word 模板。记录哪些可以复用，哪些需要 adapter 或明确降级。
-5. 基于结果确定 CLI 运行时。优先选择可自包含打包且能复用 TS 导出核心的 Bun CLI；DOCX 生成调用从 Tauri 命令抽出的 Rust 核心/内部 worker。确认发布包能携带 worker/runtime 后再继续。
+4. 逐项验证中文、相对图片、数学公式、front matter 和 Word 模板；另行验证 Mermaid/mind 代码块不被渲染但源代码仍保留。
+5. 基于结果确定 CLI 运行时。采用可自包含打包且能复用 TS 导出核心的 Bun CLI；DOCX 生成调用从 Tauri 命令抽出的 Rust 核心/内部 worker。确认发布包能携带 worker/runtime 后再继续。
+
+#### 阶段一验证记录（2026-12-01）
+
+- `markdownToWordModel` 在 Bun 中可直接处理普通中文 Markdown、标题、列表和表格。
+- 公式和需要解析原始 HTML 的 Word 内容，在先初始化 `jsdom` 的 DOM 全局后可以生成 Word payload。
+- HTML 普通 Markdown 的 React SSR 可以在 `jsdom` 初始化后，通过动态导入 `ExportWrapper` 和 HTML 导出模块完成；静态导入会因 MindElixir 模块顶层读取 `document` 而失败。
+- Mermaid 渲染在 `jsdom` 中失败，缺少 SVG `getBBox`；MindElixir 渲染在 `jsdom` 中失败，缺少 `window.matchMedia`，其布局也依赖真实浏览器测量 API。按本方案范围，CLI 保留图表代码块，不渲染它们，因此不引入浏览器依赖。
+- 图片收集/内联、Inkscape 探测、导出设置、模板查询、DOCX 写入和 HTML 写入当前有直接 Tauri `invoke` 依赖，需要拆为可注入的运行环境 adapter。
+- 结论：Bun + `jsdom` 足以运行普通文档转换与 SSR；不足以绘制图表，但图表绘制已明确排除在 CLI 第一阶段范围之外。CLI 需保留 Mermaid/mind 源代码块，桌面端继续走原有渲染路径。图表浏览器策略不再是阶段门。
 
 ### 步骤 3：拆分共享 TypeScript 导出核心
 
@@ -189,7 +198,7 @@ CLI 必须复用这些转换规则，避免桌面端和 CLI 各自维护一套 M
 
 1. 参数验证：缺参数、未知格式、相冲突参数、未知选项、带空格/中文路径、不同 shell 的通配符行为。
 2. 格式验证：单文件 docx/html、多个输入、`--dir`、`-O`、同名冲突、已有目标、`--force`、部分失败后退出码。
-3. 内容回归：中文、图片相对路径、数学公式、Mermaid、思维导图、front matter、模板；比较桌面导出与 CLI 输出的内容/资源完整性。
+3. 内容回归：中文、图片相对路径、数学公式、front matter、模板；检查 Mermaid/mind fenced code 在 DOCX/HTML 中以代码形式保留，不渲染成图；比较其他内容/资源完整性。
 4. 安装验证：未勾选时无 PATH 改动；勾选后新终端可直接运行；二次安装/升级不重复改 PATH；移除 CLI 后命令消失且用户其他 PATH 内容不变。
 5. Agent 验证：从 shell 启动 Agent 和从 GUI 启动 Agent 两种情形分别运行 `haomd --version` 与导出命令；GUI Agent 无法继承新 PATH 时验证 `haomd --where` 的绝对路径配置。
 6. 将参数、导出核心、安装器和跨平台打包验证纳入项目 CI；所有平台的产物都通过后才宣称支持该平台。
@@ -200,7 +209,7 @@ CLI 必须复用这些转换规则，避免桌面端和 CLI 各自维护一套 M
 - `-T html` 和 `--type html` 均生成 `.html`；`-T docx` 和 `--type docx` 均生成 `.docx`。
 - `-O` 可将单个输入导出到精确指定的路径；与多输入或 `--dir` 冲突时给出用法错误。
 - 多个输入可一次导出到 `--dir`，输出文件名正确；同名冲突和已有目标文件有明确、可预测的处理结果。
-- 含中文文本、相对图片、Mermaid 和当前支持模板的文档可按既有桌面导出规则处理；不支持项有明确诊断。
+- 含中文文本、相对图片、公式、front matter 和当前支持模板的文档可导出；Mermaid/mind 代码块以源代码形式保留，不渲染成图。
 - 终端输出可读、成功/失败退出码可靠，整条链路无需文件对话框或其他交互。
 - macOS、Windows、Linux 均可选择安装 CLI；启用后在新终端运行 `haomd --version` 成功，不需要用户单独安装运行时。
 - 关闭或卸载 CLI 后，HaoMD 创建的命令入口和 PATH 配置被清理，用户自己的配置保留。

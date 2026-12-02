@@ -18,13 +18,13 @@
       };
       document.head.appendChild(s);
     }
-    loadScriptLocalFirst('js/mermaid.min.js', 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js');
+    loadScriptLocalFirst('js/mermaid.min.js', 'https://cdn.jsdelivr.net/npm/mermaid@12.4.0/dist/mermaid.min.js');
   </script>
   <script>
     (function() {
       const initMermaid = function() {
         if (typeof mermaid !== 'undefined') {
-          mermaid.initialize({ startOnLoad: true, theme: 'default' });
+          mermaid.initialize({ startOnLoad: true, layout: 'dagre', theme: 'default', look: 'classic' });
         }
       };
       if (document.readyState === 'loading') {

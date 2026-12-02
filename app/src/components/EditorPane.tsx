@@ -24,6 +24,7 @@ export type EditorPaneProps = {
   markdown: string
   documentKey?: string | null
   preserveLocalDocument?: boolean
+  readOnly?: boolean
   onChange?: (value: string) => void
   onDocumentChange?: (change: ViewUpdate | EditorView) => void
   onCursorChange: (line: number) => void
@@ -46,6 +47,7 @@ export function EditorPane(props: EditorPaneProps) {
     markdown,
     documentKey,
     preserveLocalDocument,
+    readOnly,
     onChange,
     onDocumentChange,
     onCursorChange,
@@ -162,6 +164,7 @@ export function EditorPane(props: EditorPaneProps) {
         value={markdown}
         documentKey={documentKey}
         preserveLocalDocument={preserveLocalDocument}
+        readOnly={readOnly}
         onChange={onChange}
         onDocumentChange={onDocumentChange}
         onCursorChange={onCursorChange}

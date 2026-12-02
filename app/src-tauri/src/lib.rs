@@ -12,6 +12,7 @@ mod alarm_storage;
 mod backup_io;
 mod backup_scope;
 mod backup_settings;
+mod cloud_settings;
 mod calendar_storage;
 mod clipboard_io;
 mod dialog_io;
@@ -29,6 +30,7 @@ mod gemini_compat;
 mod haomd_paths;
 mod http_client;
 mod image_generation;
+mod ima_api;
 mod inkscape;
 mod locale;
 mod mcp_config;
@@ -74,6 +76,7 @@ use alarm_storage::*;
 use backup_io::*;
 use backup_scope::*;
 use backup_settings::*;
+use cloud_settings::*;
 use calendar_storage::*;
 use clipboard_io::*;
 use dialog_io::*;
@@ -87,6 +90,7 @@ use fs_commands::*;
 use fs_types::{ErrorCode, FilePayload, ResultPayload, ServiceError, WriteResult};
 use gemini_compat::*;
 use image_generation::*;
+use ima_api::*;
 use inkscape::*;
 use locale::*;
 use mcp_config::*;
@@ -199,6 +203,15 @@ macro_rules! app_invoke_handler {
             run_modelscope_image_generation,
             load_backup_settings,
             save_backup_settings,
+            load_cloud_settings,
+            save_cloud_settings,
+            ima_list_notes,
+            ima_get_note_content,
+            ima_fetch_image,
+            ima_create_note,
+            ima_list_knowledge_bases,
+            ima_list_knowledge,
+            ima_get_knowledge_preview,
             load_backup_scope_settings,
             save_backup_scope_settings,
             load_notes_config,

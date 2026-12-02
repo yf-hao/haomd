@@ -57,6 +57,13 @@ import { builtinBackgroundPresets, getBuiltinBackgroundPresetLabel } from '../mo
 import { getDictionarySettings, saveDictionarySettings, type DictionarySettings } from '../modules/settings/dictionarySettings'
 import { openDictionary } from '../modules/dictionaryService'
 import { isTauriEnv } from '../modules/platform/runtime'
+import {
+  getImaSettings,
+  loadCloudSettings,
+  saveCloudSettings,
+  updateCloudProvider,
+  type CloudSettings,
+} from '../modules/settings/cloudSettings'
 
 export type SettingsDialogProps = {
   open: boolean
@@ -67,7 +74,7 @@ export type SettingsDialogProps = {
   onUiTypographyChange?: (settings: UiTypographySettings) => void
 }
 
-type SettingsSectionId = 'theme' | 'typography' | 'performance' | 'word-export' | 'search' | 'dictionary' | 'backup'
+type SettingsSectionId = 'theme' | 'typography' | 'performance' | 'word-export' | 'search' | 'dictionary' | 'backup' | 'cloud'
 type ThemePanelTabId = 'theme-preset' | 'backgrounds'
 type WordExportTabId = 'document' | 'layout' | 'diagrams' | 'templates'
 type WordStyleId = 'title' | 'heading1' | 'heading2' | 'heading3' | 'normal'
@@ -181,6 +188,7 @@ export const SettingsDialog: FC<SettingsDialogProps> = ({
   const [languageMode, setLanguageMode] = useState<LanguageMode>(getDefaultLanguageSetting())
   const [wordExport, setWordExport] = useState<WordExportStyleSettings>(getDefaultWordExportStyleSettings())
   const [webdavBackup, setWebdavBackup] = useState<WebDavBackupSettings>(getDefaultWebDavBackupSettings())
+  const [cloudSettings, setCloudSettings] = useState<CloudSettings>({ providers: [{ id: 'ima', enabled: false, clientId: '', apiKey: '' }] })
   const [backupScope, setBackupScope] = useState<BackupScopeSettings>(getDefaultBackupScopeSettings())
   const [documentRootOptions, setDocumentRootOptions] = useState<string[]>([])
   const [searchSettings, setSearchSettings] = useState<SearchSettings>(getDefaultSearchSettings())
@@ -267,7 +275,7 @@ export const SettingsDialog: FC<SettingsDialogProps> = ({
     let cancelled = false
     ;(async () => {
       try {
-        const [loadedSettings, loadedTheme, loadedLanguage, loadedTypography, loadedWordExport, loadedBackupSettings, loadedBackupScopeSettings, loadedSearchSettings] = await Promise.all([
+        const [loadedSettings, loadedTheme, loadedLanguage, loadedTypography, loadedWordExport, loadedBackupSettings, loadedBackupScopeSettings, loadedSearchSettings, loadedCloudSettings] = await Promise.all([
           loadEditorSettings(),
           getThemeSettings(),
           getLanguageSetting(),
@@ -276,6 +284,7 @@ export const SettingsDialog: FC<SettingsDialogProps> = ({
           loadBackupSettings(),
           loadBackupScopeSettings(),
           getSearchSettings(),
+          loadCloudSettings(),
         ])
         if (cancelled) return
         if (hasLocalPreviewEditsRef.current) return
@@ -291,6 +300,7 @@ export const SettingsDialog: FC<SettingsDialogProps> = ({
         setWebdavBackup(loadedBackupSettings)
         setBackupScope(migrateLegacyDocumentsScope(loadedBackupScopeSettings, mountedRoots))
         setSearchSettings(loadedSearchSettings)
+        setCloudSettings(loadedCloudSettings)
         setPerformanceSettings({
           ...getDefaultPerformanceSettings(),
           ...(loadedSettings.performance ?? {}),
@@ -1139,6 +1149,10 @@ export const SettingsDialog: FC<SettingsDialogProps> = ({
       setDictionarySettings({ mdxPath: '', pronunciationAccent: 'british', useInAiChat: false })
       return
     }
+    if (activeSection === 'cloud') {
+      setCloudSettings({ providers: [{ id: 'ima', enabled: false, clientId: '', apiKey: '' }] })
+      return
+    }
     setWordExport(getDefaultWordExportStyleSettings())
   }
 
@@ -1165,6 +1179,7 @@ export const SettingsDialog: FC<SettingsDialogProps> = ({
         saveEditorSettings(nextSettings),
         saveBackupSettings(webdavBackup),
         saveBackupScopeSettings(backupScope),
+        saveCloudSettings(cloudSettings),
       ])
       saveDictionarySettings(dictionarySettings)
       emitPerformanceSettingsChanged(performanceSettings)
@@ -1404,6 +1419,13 @@ export const SettingsDialog: FC<SettingsDialogProps> = ({
                 className={`settings-sidebar-item ${activeSection === 'backup' ? 'active' : ''}`}
               >
                 {t('settings.backup')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveSection('cloud')}
+                className={`settings-sidebar-item ${activeSection === 'cloud' ? 'active' : ''}`}
+              >
+                {t('settings.cloud')}
               </button>
             </div>
 
@@ -2203,6 +2225,45 @@ export const SettingsDialog: FC<SettingsDialogProps> = ({
                 </>
               )}
 
+              {activeSection === 'cloud' && (
+                <>
+                  <div className="settings-panel-header">
+                    <div className="settings-panel-title">{t('cloudSettings.title')}</div>
+                    <div className="settings-panel-description">{t('cloudSettings.description')}</div>
+                  </div>
+                  <div style={fieldGridStyle}>
+                    <div className="settings-field-label">{t('cloudSettings.provider')}</div>
+                    <div className="settings-inline-help">IMA OpenAPI</div>
+                    <div className="settings-field-label">{t('cloudSettings.enabled')}</div>
+                    <label className="settings-checkbox-row">
+                      <input
+                        type="checkbox"
+                        checked={getImaSettings(cloudSettings).enabled}
+                        onChange={(event) => setCloudSettings((current) => updateCloudProvider(current, { ...getImaSettings(current), enabled: event.target.checked }))}
+                      />
+                      <span>{t('cloudSettings.enabledHint')}</span>
+                    </label>
+                    <label className="settings-field-label" htmlFor="ima-client-id">{t('cloudSettings.clientId')}</label>
+                    <input
+                      id="ima-client-id"
+                      className="field-input"
+                      value={getImaSettings(cloudSettings).clientId}
+                      autoComplete="off"
+                      onChange={(event) => setCloudSettings((current) => updateCloudProvider(current, { ...getImaSettings(current), clientId: event.target.value }))}
+                    />
+                    <label className="settings-field-label" htmlFor="ima-api-key">{t('cloudSettings.apiKey')}</label>
+                    <input
+                      id="ima-api-key"
+                      className="field-input"
+                      type="password"
+                      value={getImaSettings(cloudSettings).apiKey}
+                      autoComplete="new-password"
+                      onChange={(event) => setCloudSettings((current) => updateCloudProvider(current, { ...getImaSettings(current), apiKey: event.target.value }))}
+                    />
+                  </div>
+                </>
+              )}
+
               {activeSection === 'backup' && (
                 <>
                   <div className="settings-panel-header">
@@ -2623,7 +2684,7 @@ export const SettingsDialog: FC<SettingsDialogProps> = ({
           </div>
         </div>
         <div className="modal-actions">
-          {activeSection === 'word-export' || activeSection === 'typography' || activeSection === 'performance' || activeSection === 'dictionary' || (activeSection === 'theme' && activeThemeTab !== 'theme-preset') ? (
+          {activeSection === 'word-export' || activeSection === 'typography' || activeSection === 'performance' || activeSection === 'dictionary' || activeSection === 'cloud' || (activeSection === 'theme' && activeThemeTab !== 'theme-preset') ? (
             <Button variant="tertiary" type="button" onClick={handleReset} disabled={isSaving}>
               {t('common.reset')}
             </Button>

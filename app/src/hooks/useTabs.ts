@@ -39,6 +39,7 @@ function createTabRecord(tab: EditorTab, contents: Map<string, string>, contentO
     title: tab.title,
     path: tab.path,
     dirty: tab.dirty,
+    source: tab.source,
   } as EditorTab
   Object.defineProperty(record, 'content', {
     configurable: false,
@@ -82,7 +83,7 @@ export function useTabs(options?: UseTabsOptions) {
   )
 
   const createTab = useCallback(
-    (opts?: { title?: string; path?: string; content?: string }) => {
+    (opts?: { title?: string; path?: string; content?: string; source?: EditorTab['source'] }) => {
       const nextId = String(++idRef.current)
       const base = createEmptyTab(nextId)
       const path = opts?.path ?? base.path

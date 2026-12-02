@@ -537,6 +537,7 @@ export function createExtensions(options: EditorOptions = {}): Extension[] {
     search(), // 启用搜索逻辑
     customSearchHighlight(), // 自定义独立的高亮重绘层，彻底解决依赖冲突和样式被盖问题
     language,
+    EditorState.readOnly.of(readOnly),
     EditorView.editable.of(!readOnly),
   ]
 

@@ -14,7 +14,7 @@ type StatusContext = {
   t?: (key: string, params?: Record<string, string | number>) => string
 }
 
-export type WorkspacePanelId = 'files' | 'search' | 'outline' | 'pdf' | 'sessions' | 'notes' | 'skills' | 'workflows'
+export type WorkspacePanelId = 'files' | 'search' | 'outline' | 'pdf' | 'sessions' | 'notes' | 'skills' | 'workflows' | 'ima'
 
 export type CurrentSelectionReadOptions = {
   /** 允许读取刚刚因原生菜单失焦而暂存的本次菜单激活选区 */
@@ -238,6 +238,7 @@ function createPanelCommands(ctx: PanelCommandContext): CommandRegistry {
     toggle_panel_notes: () => togglePanel('notes'),
     toggle_panel_skills: () => togglePanel('skills'),
     toggle_panel_workflows: () => togglePanel('workflows'),
+    toggle_panel_ima: () => togglePanel('ima'),
   }
 }
 

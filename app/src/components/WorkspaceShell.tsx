@@ -33,6 +33,9 @@ import { SessionsPanel } from './SessionsPanel'
 import { NotesPanel } from './NotesPanel'
 import { SkillsPanel } from './SkillsPanel'
 import { WorkflowsPanel } from './WorkflowsPanel'
+import { ImaPanel } from './ImaPanel'
+import type { EditorTabSource } from '../types/tabs'
+import { imaContentToMarkdown } from '../modules/ima/imaContent'
 import { SidebarBackgroundShell } from './SidebarBackgroundShell'
 import { Welcome } from './Welcome'
 import { SearchBar } from './Editor/SearchBar'
@@ -217,7 +220,7 @@ const preventContainerScroll = (e: React.UIEvent<HTMLElement>) => {
   }
 }
 
-export type LeftPanelId = 'files' | 'search' | 'outline' | 'pdf' | 'sessions' | 'notes' | 'skills' | 'workflows' | 'browser-documents' | null
+export type LeftPanelId = 'files' | 'search' | 'outline' | 'pdf' | 'sessions' | 'notes' | 'skills' | 'workflows' | 'ima' | 'browser-documents' | null
 export type InitialWorkspaceAction = 'new' | 'open' | 'open_folder' | 'open_recent' | null
 
 export interface WorkspaceShellProps {
@@ -472,6 +475,8 @@ export function WorkspaceShell({
     workspaceRef,
     effectiveLayout,
     gridTemplateColumns,
+    splitGridTemplateColumns,
+    splitPreviewWidthForRender,
     previewWidthForRender,
     startDragging,
   } = useWorkspaceLayout()
@@ -778,6 +783,36 @@ export function WorkspaceShell({
   }, [importedWordTabs, tabs])
 
   const activeImportedWordState = activeId ? (importedWordTabs[activeId] ?? null) : null
+
+  const isImaDocumentSource = (source: EditorTabSource | undefined): source is EditorTabSource =>
+    source?.kind === 'ima-note' || source?.kind === 'ima-knowledge-note'
+  const isImaDocumentActive = isImaDocumentSource(activeTab?.source)
+  const workspaceContentLayout = isImaDocumentActive
+    ? layout === 'preview-left' ? 'preview-left' : 'preview-right'
+    : effectiveLayout
+  const workspaceContentGridTemplate = isImaDocumentActive ? splitGridTemplateColumns : gridTemplateColumns
+  const workspacePreviewWidth = isImaDocumentActive ? splitPreviewWidthForRender : previewWidthForRender
+  const handleOpenImaDocument = useCallback((document: { source: EditorTabSource; title: string; content: string }) => {
+    const markdown = imaContentToMarkdown(document.content)
+    const sourceId = document.source.kind === 'ima-note' ? document.source.noteId : document.source.mediaId
+    const existing = tabs.find((tab) => {
+      if (tab.source?.kind !== document.source.kind) return false
+      const tabSourceId = tab.source.kind === 'ima-note' ? tab.source.noteId : tab.source.mediaId
+      return tabSourceId === sourceId
+    })
+    if (existing) {
+      updateTabContent(existing.id, markdown, { markDirty: false })
+      setActiveTab(existing.id)
+    } else {
+      createTab({
+        title: document.title,
+        path: '',
+        content: markdown,
+        source: document.source,
+      })
+    }
+    setShowEditor(true)
+  }, [createTab, setActiveTab, setShowEditor, tabs, updateTabContent])
 
   const isPdfActive = !!activeTab?.path && activeTab.path.toLowerCase().endsWith('.pdf')
   isPdfActiveRef.current = isPdfActive
@@ -2822,6 +2857,11 @@ export function WorkspaceShell({
   ])
 
   const saveWithPdfGuard = useCallback(async () => {
+    if (isImaDocumentActive) {
+      const message = t('ima.readOnly')
+      setStatusMessage(message)
+      return { ok: false as const, error: { code: 'UNSUPPORTED', message, traceId: undefined } }
+    }
     if (isPdfActive) {
       setStatusMessage(t('workspace.saveUnsupportedPdf'))
       return { ok: false as const, error: { code: 'UNSUPPORTED', message: t('workspace.saveUnsupportedPdfError'), traceId: undefined } }
@@ -2846,6 +2886,7 @@ export function WorkspaceShell({
     activeImportedWordState,
     editMode,
     getCurrentMarkdown,
+    isImaDocumentActive,
     isPdfActive,
     save,
     saveImportedWordDocumentAs,
@@ -2856,6 +2897,11 @@ export function WorkspaceShell({
   guardedSaveRef.current = saveWithPdfGuard
 
   const saveAsWithPdfGuard = useCallback(async () => {
+    if (isImaDocumentActive) {
+      const message = t('ima.readOnly')
+      setStatusMessage(message)
+      return { ok: false as const, error: { code: 'UNSUPPORTED', message, traceId: undefined } }
+    }
     if (isPdfActive) {
       if (!activePdfPath) {
         setStatusMessage(t('workspace.saveUnsupportedPdf'))
@@ -2893,6 +2939,7 @@ export function WorkspaceShell({
     activePdfPath,
     editMode,
     getCurrentMarkdown,
+    isImaDocumentActive,
     isPdfActive,
     saveAs,
     saveImportedWordDocumentAs,
@@ -4972,8 +5019,9 @@ export function WorkspaceShell({
         )}
         {activeLeftPanel === 'skills' && <SkillsPanel panelWidth={sidebarWidth} />}
         {activeLeftPanel === 'workflows' && <WorkflowsPanel panelWidth={sidebarWidth} />}
+        {activeLeftPanel === 'ima' && <ImaPanel panelWidth={sidebarWidth} onOpenDocument={handleOpenImaDocument} />}
         {activeLeftPanel === 'browser-documents' && !isTauriEnv() && <BrowserDocumentsWorkspace />}
-        {(activeLeftPanel === 'files' || activeLeftPanel === 'search' || activeLeftPanel === 'outline' || activeLeftPanel === 'pdf' || activeLeftPanel === 'sessions' || activeLeftPanel === 'notes' || activeLeftPanel === 'skills' || activeLeftPanel === 'workflows') && (
+        {(activeLeftPanel === 'files' || activeLeftPanel === 'search' || activeLeftPanel === 'outline' || activeLeftPanel === 'pdf' || activeLeftPanel === 'sessions' || activeLeftPanel === 'notes' || activeLeftPanel === 'skills' || activeLeftPanel === 'workflows' || activeLeftPanel === 'ima') && (
           <div className={`sidebar-resizer ${isSidebarResizing ? 'active' : ''}`} onMouseDown={handleSidebarResizeStart} />
         )}
 
@@ -5048,7 +5096,7 @@ export function WorkspaceShell({
             />
           ) : (
             <>
-              {effectiveLayout === 'preview-only' && (
+              {effectiveLayout === 'preview-only' && !isImaDocumentActive && (
                 <TabBar
                   tabs={tabs}
                   activeId={activeId}
@@ -5099,7 +5147,7 @@ export function WorkspaceShell({
                     </div>
                   </>
                 )}
-                <section className="pane-group editor-preview-group" style={{ gridTemplateColumns: editMode === 'wysiwyg' && !isPdfActive ? '1fr' : isPdfActive ? '1fr' : gridTemplateColumns }} ref={workspaceRef}>
+                <section className="pane-group editor-preview-group" style={{ gridTemplateColumns: isImaDocumentActive ? workspaceContentGridTemplate : (editMode === 'wysiwyg' && !isPdfActive) || isPdfActive ? '1fr' : gridTemplateColumns }} ref={workspaceRef}>
                   {isPdfActive ? (
                     <section className="pane preview" style={{ gridColumn: '1 / -1', gridRow: '1 / 2' }}>
                       <Suspense fallback={<LoadingFallback className="preview-loading-fallback" label={t('workspace.loadingPreview')} />}>
@@ -5127,7 +5175,7 @@ export function WorkspaceShell({
                         )}
                       </Suspense>
                     </section>
-                  ) : editMode === 'wysiwyg' && !isPdfActive ? (
+                  ) : editMode === 'wysiwyg' && !isPdfActive && !isImaDocumentActive ? (
                     /* WYSIWYG 所见即所得模式 */
                     <section
                       className="pane editor-pane"
@@ -5203,14 +5251,14 @@ export function WorkspaceShell({
                     /* 源码编辑模式（原有逻辑） */
                     <>
                   <section
-                    className={`pane ${effectiveLayout === 'preview-only' ? '' : 'editor-pane'}`}
+                    className={`pane ${workspaceContentLayout === 'preview-only' ? '' : 'editor-pane'}`}
                     onFocusCapture={(event) => {
                       if (event.target instanceof HTMLElement && event.target.closest('.cm-editor')) {
                         restoreActiveFileSelection()
                       }
                     }}
                     style={
-                      !showEditor || effectiveLayout === 'preview-only'
+                      (!showEditor && !isImaDocumentActive) || workspaceContentLayout === 'preview-only'
                         ? { display: 'none' }
                         : effectiveLayout === 'preview-left'
                           ? { gridColumn: '2/3' }
@@ -5220,7 +5268,7 @@ export function WorkspaceShell({
                     }
                   >
                     <Suspense fallback={<LoadingFallback className="editor-loading-fallback" label={t('workspace.loadingEditor')} />}>
-                      {effectiveLayout !== 'preview-only' && (
+                      {workspaceContentLayout !== 'preview-only' && (
                         <TabBar
                           tabs={tabs}
                           activeId={activeId}
@@ -5242,6 +5290,7 @@ export function WorkspaceShell({
                         markdown={editorContent}
                         documentKey={activeId}
                         preserveLocalDocument={!isPdfActive}
+                        readOnly={isImaDocumentActive}
                         onChange={isPdfActive ? handleEditorChange : undefined}
                         onDocumentChange={handleSourceEditorDocumentChange}
                         onCursorChange={handleCursorChange}
@@ -5267,12 +5316,13 @@ export function WorkspaceShell({
                         previewStore={previewStore}
                         documentKey={activeId}
                         activeLine={previewActiveLine}
-                        previewWidth={previewWidthForRender}
-                        effectiveLayout={effectiveLayout}
-                        visible={showPreview}
+                        previewWidth={workspacePreviewWidth}
+                        effectiveLayout={workspaceContentLayout}
+                        visible={showPreview || isImaDocumentActive}
                         loading={isPreviewLoading}
                         loadingLabel={t('workspace.loadingPreview')}
-                        filePath={filePath}
+                        filePath={isImaDocumentActive ? null : filePath}
+                        imaNoteId={activeTab?.source?.kind === 'ima-note' ? activeTab.source.noteId : activeTab?.source?.kind === 'ima-knowledge-note' ? activeTab.source.mediaId : null}
                         foldRegions={foldRegions}
                         onPreviewLineClick={handlePreviewLineClick}
                         onSelectionChange={setPreviewSelectionText}
@@ -5283,8 +5333,8 @@ export function WorkspaceShell({
                     </>
                   )}
 
-                  {!isPdfActive && showEditor && showPreview && editMode !== 'wysiwyg' && (effectiveLayout === 'preview-left' || effectiveLayout === 'preview-right') && (
-                    <div className={`divider-hotzone editor-preview-divider ${dragging ? 'active' : ''}`} style={{ left: effectiveLayout === 'preview-left' ? `${previewWidthForRender}%` : `${100 - previewWidthForRender}%` }} onMouseDown={startDragging}>
+                  {!isImaDocumentActive && !isPdfActive && showEditor && showPreview && editMode !== 'wysiwyg' && (effectiveLayout === 'preview-left' || effectiveLayout === 'preview-right') && (
+                    <div className={`divider-hotzone editor-preview-divider ${dragging ? 'active' : ''}`} style={{ left: effectiveLayout === 'preview-left' ? `${workspacePreviewWidth}%` : `${100 - workspacePreviewWidth}%` }} onMouseDown={startDragging}>
                       <div className="divider-rail"><span className="divider-handle" /></div>
                     </div>
                   )}

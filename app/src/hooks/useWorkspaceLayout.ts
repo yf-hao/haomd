@@ -151,6 +151,11 @@ export function useWorkspaceLayout() {
     if (layout === 'preview-left') return `${previewCol} ${editorCol}`
     return `${editorCol} ${previewCol}`
   }, [clampedEditorWidth, clampedPreviewWidth, layout, showEditor, showPreview])
+  const splitGridTemplateColumns = useMemo(() => {
+    const previewCol = `minmax(0, ${clampedPreviewWidth}%)`
+    const editorCol = `minmax(0, ${clampedEditorWidth}%)`
+    return layout === 'preview-left' ? `${previewCol} ${editorCol}` : `${editorCol} ${previewCol}`
+  }, [clampedEditorWidth, clampedPreviewWidth, layout])
 
   useEffect(() => {
     const handleMove = (e: MouseEvent) => {
@@ -193,6 +198,8 @@ export function useWorkspaceLayout() {
     workspaceRef,
     effectiveLayout,
     gridTemplateColumns,
+    splitGridTemplateColumns,
+    splitPreviewWidthForRender: clampedPreviewWidth,
     previewWidthForRender,
     startDragging,
   }
