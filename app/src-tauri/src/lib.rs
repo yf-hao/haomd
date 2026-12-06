@@ -208,6 +208,7 @@ macro_rules! app_invoke_handler {
             ima_list_notes,
             ima_get_note_content,
             ima_fetch_image,
+            ima_load_cached_image,
             ima_create_note,
             ima_list_knowledge_bases,
             ima_list_knowledge,

@@ -561,7 +561,7 @@ type DiagramBlockProps = {
   code: string
 }
 
-const transformMarkdownUrl = (url: string) => /^file:/i.test(url) || /^[a-z]:[\\/]/i.test(url) ? url : defaultUrlTransform(url)
+const transformMarkdownUrl = (url: string) => /^file:/i.test(url) || /^ima-cache:/i.test(url) || /^[a-z]:[\\/]/i.test(url) ? url : defaultUrlTransform(url)
 
 function MarkdownNativeMedia({ tag: Tag, node: _node, src, poster, srcSet, ...props }: any) {
   const path = React.useContext(FilePathContext)
@@ -571,24 +571,51 @@ function MarkdownNativeMedia({ tag: Tag, node: _node, src, poster, srcSet, ...pr
 }
 
 // 提取稳定的媒体组件，避免受 foldRegions 变动影响导致视频重刷
-const MarkdownMedia = memo(({ node, filePath, ...props }: any) => {
+const MarkdownMedia = memo(({ node, filePath, imaNoteId, ...props }: any) => {
   const [loadFailed, setLoadFailed] = useState(false)
   const [proxySrc, setProxySrc] = useState<string | null>(null)
   const proxyAttemptedRef = useRef(false)
+  const cacheLoadPendingRef = useRef(false)
   const altText = props.alt || ''
   const widthMatch = /\(([\d.]+(?:px|%|rem|vw))\)$/.exec(altText)
   const maxWidth = widthMatch ? widthMatch[1] : '100%'
   const cleanAlt = altText.replace(/\(([\d.]+(?:px|%|rem|vw))\)$/, '').trim()
   const src = props.src || ''
-  const finalSrc = proxySrc ?? resolveDocumentMedia(src, filePath)
+  const isCachedImaImage = /^ima-cache:\/\//i.test(src)
+  const finalSrc = isCachedImaImage ? proxySrc ?? undefined : proxySrc ?? resolveDocumentMedia(src, filePath)
+  const mediaSrc = finalSrc ?? ''
 
   useEffect(() => {
     setLoadFailed(false)
     setProxySrc(null)
     proxyAttemptedRef.current = false
+    if (isCachedImaImage) {
+      proxyAttemptedRef.current = true
+      cacheLoadPendingRef.current = true
+      const cacheKey = src.replace(/^ima-cache:\/\//i, '')
+      void invoke<BackendResult<string>>('ima_load_cached_image', { cacheKey })
+        .then((response) => {
+          cacheLoadPendingRef.current = false
+          if ('Ok' in response) {
+            setLoadFailed(false)
+            setProxySrc(response.Ok.data)
+          } else setLoadFailed(true)
+        })
+        .catch(() => {
+          cacheLoadPendingRef.current = false
+          setLoadFailed(true)
+        })
+    } else {
+      cacheLoadPendingRef.current = false
+    }
   }, [src])
 
   const handleImageError = () => {
+    if (isCachedImaImage) {
+      if (cacheLoadPendingRef.current) return
+      setLoadFailed(true)
+      return
+    }
     if (proxySrc || proxyAttemptedRef.current) {
       setLoadFailed(true)
       return
@@ -605,7 +632,7 @@ const MarkdownMedia = memo(({ node, filePath, ...props }: any) => {
       return
     }
     proxyAttemptedRef.current = true
-    void invoke<BackendResult<string>>('ima_fetch_image', { sourceUrl: src, noteId: props.imaNoteId ?? null })
+    void invoke<BackendResult<string>>('ima_fetch_image', { sourceUrl: src, noteId: imaNoteId ?? null })
       .then((response) => {
         if ('Ok' in response) setProxySrc(response.Ok.data)
         else setLoadFailed(true)
@@ -627,7 +654,7 @@ const MarkdownMedia = memo(({ node, filePath, ...props }: any) => {
     let posterUrl = ''
     if (posterAlt && filePath && !posterAlt.startsWith('http')) {
       // 简化的 poster 路径逻辑
-      posterUrl = finalSrc.substring(0, finalSrc.lastIndexOf('/') + 1) + encodeURIComponent(posterAlt)
+      posterUrl = mediaSrc.substring(0, mediaSrc.lastIndexOf('/') + 1) + encodeURIComponent(posterAlt)
     }
     return <video controls preload="metadata" poster={posterUrl || undefined} src={finalSrc} style={{ width: maxWidth, maxWidth: '100%', height: 'auto', display: 'block', margin: '0 auto' }}>您的浏览器不支持 video 标签。</video>
   }
@@ -991,6 +1018,7 @@ const MarkdownViewerComponent = React.forwardRef<
     documentKey,
     previewWidth,
     filePath,
+    imaNoteId,
     foldRegions,
     mode = 'rendered',
     onLineClick,
@@ -1344,7 +1372,7 @@ const MarkdownViewerComponent = React.forwardRef<
       },
       img: (innerProps: any) => (
         <FilePathContext.Consumer>
-          {path => <MarkdownMedia {...innerProps} filePath={path} />}
+          {path => <MarkdownMedia {...innerProps} filePath={path} imaNoteId={imaNoteId} />}
         </FilePathContext.Consumer>
       ),
       video: (props: any) => <MarkdownNativeMedia tag="video" {...props} />,
@@ -1353,7 +1381,7 @@ const MarkdownViewerComponent = React.forwardRef<
       pre: (p: any) => <MarkdownBlockElement tag="pre" {...p} />,
       code: StableCode,
     }
-  }, []) // 稳定引用
+  }, [imaNoteId]) // 稳定引用
 
   const activeRemarkPlugins = useMemo(
     () => {

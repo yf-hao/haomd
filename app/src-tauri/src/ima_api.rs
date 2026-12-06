@@ -2,6 +2,7 @@ use crate::cloud_settings::{CloudProviderCfg, CloudSettingsCfg};
 use crate::{err_payload, new_trace_id, ok, ErrorCode, ResultPayload};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use tauri::AppHandle;
 use tokio::fs;
 
@@ -209,30 +210,233 @@ pub async fn ima_get_note_content(
     if note_id.trim().is_empty() {
         return api_error("缺少笔记 ID".to_string(), trace);
     }
-    let data = match ima_request(
-        &app,
-        "openapi/note/v1/get_doc_content",
-        json!({"note_id":note_id, "target_content_format":2}),
-    )
-    .await
-    {
-        Ok(data) => data,
+    let content = match export_note_markdown(&app, &note_id).await {
+        Ok(content) => content,
         Err(err) => return api_error(err, trace),
     };
+    ok(ImaNoteContent { content }, trace)
+}
+
+async fn export_note_markdown(app: &AppHandle, note_id: &str) -> Result<String, String> {
+    let data = ima_request(
+        app,
+        "openapi/note/v1/export_note",
+        json!({"note_id":note_id, "target_content_format":1}),
+    )
+    .await?;
+    let content_url = data
+        .get("content_url")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "IMA 导出笔记时没有返回正文下载地址".to_string())?;
+    let url = url::Url::parse(content_url).map_err(|_| "IMA 正文下载地址无效".to_string())?;
+    let host = url.host_str().unwrap_or_default().to_ascii_lowercase();
+    if url.scheme() != "https" || !(host == "ima.qq.com" || host.ends_with(".myqcloud.com")) {
+        return Err("IMA 正文下载地址不受支持".to_string());
+    }
+    let client = reqwest::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(10))
+        .timeout(std::time::Duration::from_secs(30))
+        .redirect(reqwest::redirect::Policy::limited(5))
+        .build()
+        .map_err(|err| format!("创建笔记下载请求失败: {err}"))?;
+    let response = client
+        .get(url)
+        .send()
+        .await
+        .map_err(|_| "下载 IMA 笔记正文失败".to_string())?;
+    if !response.status().is_success() {
+        return Err(format!(
+            "下载 IMA 笔记正文失败（HTTP {}）",
+            response.status()
+        ));
+    }
+    if response
+        .content_length()
+        .is_some_and(|size| size > 10 * 1024 * 1024)
+    {
+        return Err("IMA 笔记正文超过 10 MB".to_string());
+    }
+    let bytes = response
+        .bytes()
+        .await
+        .map_err(|_| "读取 IMA 笔记正文失败".to_string())?;
+    if bytes.len() > 10 * 1024 * 1024 {
+        return Err("IMA 笔记正文超过 10 MB".to_string());
+    }
+    let markdown = String::from_utf8(bytes.to_vec())
+        .map_err(|_| "IMA 导出的正文不是有效 UTF-8".to_string())?;
+    Ok(cache_ima_images(app, markdown).await)
+}
+
+async fn cache_ima_images(app: &AppHandle, markdown: String) -> String {
+    let image_regex =
+        match regex::Regex::new(r#"https://notebook\.ima\.myqcloud\.com/[^\s\)\]>\"']+"#) {
+            Ok(regex) => regex,
+            Err(_) => return markdown,
+        };
+    let urls = image_regex
+        .find_iter(&markdown)
+        .map(|m| m.as_str().replace("\\&", "&"))
+        .collect::<std::collections::BTreeSet<_>>();
+    log::info!(
+        "[ima-images] export markdown contains {} unique image URL(s)",
+        urls.len()
+    );
+    let mut rewritten = markdown;
+    for source_url in urls {
+        let parsed = match url::Url::parse(&source_url) {
+            Ok(url) => url,
+            Err(err) => {
+                log::warn!("[ima-images] invalid image URL in export markdown: {err}");
+                continue;
+            }
+        };
+        let image_path = parsed.path().to_string();
+        let mut hasher = Sha256::new();
+        hasher.update(parsed.path().as_bytes());
+        let key = format!("{:x}", hasher.finalize());
+        let client = match reqwest::Client::builder()
+            .connect_timeout(std::time::Duration::from_secs(10))
+            .timeout(std::time::Duration::from_secs(20))
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+        {
+            Ok(client) => client,
+            Err(_) => continue,
+        };
+        let response = match client.get(&source_url).send().await {
+            Ok(response) if response.status().is_success() => response,
+            Ok(response) => {
+                let status = response.status();
+                let detail = response.text().await.unwrap_or_default();
+                log::warn!(
+                    "[ima-images] download failed: path={image_path}, http={status}, response={}",
+                    detail.chars().take(160).collect::<String>()
+                );
+                continue;
+            }
+            Err(err) => {
+                log::warn!("[ima-images] request failed: path={image_path}, error={err}");
+                continue;
+            }
+        };
+        if response
+            .content_length()
+            .is_some_and(|length| length > 8 * 1024 * 1024)
+        {
+            continue;
+        }
+        let mime = response
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .split(';')
+            .next()
+            .unwrap_or("")
+            .trim()
+            .to_ascii_lowercase();
+        if !mime.starts_with("image/") {
+            log::warn!(
+                "[ima-images] unexpected content type: path={image_path}, content_type={mime}"
+            );
+            continue;
+        }
+        let extension = match mime.as_str() {
+            "image/jpeg" => "jpg",
+            "image/png" => "png",
+            "image/gif" => "gif",
+            "image/webp" => "webp",
+            "image/svg+xml" => "svg",
+            "image/avif" => "avif",
+            _ => "bin",
+        };
+        let bytes = match response.bytes().await {
+            Ok(bytes) if bytes.len() <= 8 * 1024 * 1024 => bytes,
+            Ok(bytes) => {
+                log::warn!(
+                    "[ima-images] image exceeds 8 MB: path={image_path}, bytes={}",
+                    bytes.len()
+                );
+                continue;
+            }
+            Err(err) => {
+                log::warn!("[ima-images] failed to read image: path={image_path}, error={err}");
+                continue;
+            }
+        };
+        let directory = match crate::haomd_paths::haomd_config_subdir(app, "ima-image-cache") {
+            Ok(path) => path,
+            Err(err) => {
+                log::warn!("[ima-images] failed to open cache directory: {err}");
+                continue;
+            }
+        };
+        let destination = directory.join(format!("{key}.{extension}"));
+        if !destination.exists() && fs::write(&destination, &bytes).await.is_err() {
+            log::warn!("[ima-images] failed to write cache file: path={image_path}, cache_key={key}.{extension}");
+            continue;
+        }
+        log::info!(
+            "[ima-images] cached image: path={image_path}, cache_key={key}.{extension}, bytes={}",
+            bytes.len()
+        );
+        let marker = format!("ima-cache://{key}.{extension}");
+        rewritten = rewritten
+            .replace(&source_url, &marker)
+            .replace(&source_url.replace('&', "\\&"), &marker);
+    }
+    rewritten
+}
+
+#[tauri::command]
+pub async fn ima_load_cached_image(app: AppHandle, cache_key: String) -> ResultPayload<String> {
+    let trace = new_trace_id();
+    let Some((hash, extension)) = cache_key.split_once('.') else {
+        return api_error("IMA 缓存图片标识无效".to_string(), trace);
+    };
+    if hash.len() != 64
+        || !hash.bytes().all(|byte| byte.is_ascii_hexdigit())
+        || !matches!(
+            extension,
+            "jpg" | "png" | "gif" | "webp" | "svg" | "avif" | "bin"
+        )
+    {
+        return api_error("IMA 缓存图片标识无效".to_string(), trace);
+    }
+    let directory = match crate::haomd_paths::haomd_config_subdir(&app, "ima-image-cache") {
+        Ok(path) => path,
+        Err(err) => return api_error(format!("打开 IMA 图片缓存失败: {err}"), trace),
+    };
+    let path = directory.join(format!("{hash}.{extension}"));
+    let bytes = match fs::read(path).await {
+        Ok(bytes) => bytes,
+        Err(_) => return api_error("IMA 本地图片缓存不存在".to_string(), trace),
+    };
+    if bytes.len() > 8 * 1024 * 1024 {
+        return api_error("IMA 缓存图片超过 8 MB".to_string(), trace);
+    }
+    let mime = match extension {
+        "jpg" => "image/jpeg",
+        "png" => "image/png",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "svg" => "image/svg+xml",
+        "avif" => "image/avif",
+        _ => "application/octet-stream",
+    };
     ok(
-        ImaNoteContent {
-            content: data
-                .get("content")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_string(),
-        },
+        format!("data:{mime};base64,{}", base64::encode(bytes)),
         trace,
     )
 }
 
 #[tauri::command]
-pub async fn ima_fetch_image(app: AppHandle, source_url: String, note_id: Option<String>) -> ResultPayload<String> {
+pub async fn ima_fetch_image(
+    app: AppHandle,
+    source_url: String,
+    note_id: Option<String>,
+) -> ResultPayload<String> {
     let trace = new_trace_id();
     let parsed_url = match url::Url::parse(source_url.trim()) {
         Ok(url) => url,
@@ -249,7 +453,10 @@ pub async fn ima_fetch_image(app: AppHandle, source_url: String, note_id: Option
         || host.ends_with(".gtimg.cn")
         || host.ends_with(".qlogo.cn");
     if parsed_url.scheme() != "https" || !is_trusted_media_host {
-        return api_error("为了保护隐私，HaoMD 只代读 IMA 和腾讯云图片地址".to_string(), trace);
+        return api_error(
+            "为了保护隐私，HaoMD 只代读 IMA 和腾讯云图片地址".to_string(),
+            trace,
+        );
     }
 
     let request = reqwest::Client::builder()
@@ -257,7 +464,13 @@ pub async fn ima_fetch_image(app: AppHandle, source_url: String, note_id: Option
         .timeout(std::time::Duration::from_secs(20))
         .redirect(reqwest::redirect::Policy::none())
         .build()
-        .map_err(|err| err_payload(ErrorCode::UNKNOWN, format!("创建图片请求失败: {err}"), trace.clone()));
+        .map_err(|err| {
+            err_payload(
+                ErrorCode::UNKNOWN,
+                format!("创建图片请求失败: {err}"),
+                trace.clone(),
+            )
+        });
     let client = match request {
         Ok(client) => client,
         Err(err) => return err,
@@ -274,29 +487,52 @@ pub async fn ima_fetch_image(app: AppHandle, source_url: String, note_id: Option
     }
     let mut response = match image_request.send().await {
         Ok(response) => response,
-        Err(_) => return api_error("IMA 图片下载失败，请在 IMA 客户端查看原图".to_string(), trace),
+        Err(_) => {
+            return api_error(
+                "IMA 图片下载失败，请在 IMA 客户端查看原图".to_string(),
+                trace,
+            )
+        }
     };
     // IMA embeds short-lived signed image URLs in note JSON. Refresh the note once
     // after an expired URL, then retry the URL with the same media path.
     if !response.status().is_success() {
         if let Some(mut note_id) = note_id.filter(|id| !id.trim().is_empty()) {
             if note_id.starts_with("note_") {
-                let media_info = match ima_request(&app, "openapi/wiki/v1/get_media_info", json!({"media_id":note_id})).await {
+                let media_info = match ima_request(
+                    &app,
+                    "openapi/wiki/v1/get_media_info",
+                    json!({"media_id":note_id}),
+                )
+                .await
+                {
                     Ok(data) => data,
                     Err(err) => return api_error(err, trace),
                 };
-                note_id = media_info.get("notebook_ext_info").and_then(|info| info.get("notebook_id")).and_then(Value::as_str).unwrap_or_default().to_string();
+                note_id = media_info
+                    .get("notebook_ext_info")
+                    .and_then(|info| info.get("notebook_id"))
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string();
             }
-            if note_id.is_empty() { return api_error("无法获取 IMA 笔记 ID，无法刷新图片地址".to_string(), trace); }
+            if note_id.is_empty() {
+                return api_error("无法获取 IMA 笔记 ID，无法刷新图片地址".to_string(), trace);
+            }
             let note_data = match ima_request(
                 &app,
                 "openapi/note/v1/get_doc_content",
                 json!({"note_id":note_id, "target_content_format":2}),
-            ).await {
+            )
+            .await
+            {
                 Ok(data) => data,
                 Err(err) => return api_error(err, trace),
             };
-            let content = note_data.get("content").and_then(Value::as_str).unwrap_or_default();
+            let content = note_data
+                .get("content")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
             let mut fresh_url = None;
             if let Ok(document) = serde_json::from_str::<Value>(content) {
                 collect_matching_image_url(&document, parsed_url.path(), &mut fresh_url);
@@ -306,8 +542,16 @@ pub async fn ima_fetch_image(app: AppHandle, source_url: String, note_id: Option
                     Ok(url) if url.scheme() == "https" => url,
                     _ => return api_error("IMA 未返回有效的图片刷新地址".to_string(), trace),
                 };
-                let fresh_host = fresh_parsed.host_str().unwrap_or_default().to_ascii_lowercase();
-                if !(fresh_host == "ima.qq.com" || fresh_host.ends_with(".myqcloud.com") || fresh_host.ends_with(".qpic.cn") || fresh_host.ends_with(".gtimg.cn") || fresh_host.ends_with(".qlogo.cn")) {
+                let fresh_host = fresh_parsed
+                    .host_str()
+                    .unwrap_or_default()
+                    .to_ascii_lowercase();
+                if !(fresh_host == "ima.qq.com"
+                    || fresh_host.ends_with(".myqcloud.com")
+                    || fresh_host.ends_with(".qpic.cn")
+                    || fresh_host.ends_with(".gtimg.cn")
+                    || fresh_host.ends_with(".qlogo.cn"))
+                {
                     return api_error("IMA 图片刷新地址不受支持".to_string(), trace);
                 }
                 response = match client.get(fresh_parsed).send().await {
@@ -318,9 +562,15 @@ pub async fn ima_fetch_image(app: AppHandle, source_url: String, note_id: Option
         }
     }
     if !response.status().is_success() {
-        return api_error(format!("IMA 图片请求失败（HTTP {}）", response.status()), trace);
+        return api_error(
+            format!("IMA 图片请求失败（HTTP {}）", response.status()),
+            trace,
+        );
     }
-    if response.content_length().is_some_and(|length| length > 8 * 1024 * 1024) {
+    if response
+        .content_length()
+        .is_some_and(|length| length > 8 * 1024 * 1024)
+    {
         return api_error("IMA 图片超过 8 MB，暂不支持在编辑区预览".to_string(), trace);
     }
     let mime = response
@@ -346,7 +596,9 @@ pub async fn ima_fetch_image(app: AppHandle, source_url: String, note_id: Option
 }
 
 fn collect_matching_image_url(value: &Value, old_path: &str, found: &mut Option<String>) {
-    if found.is_some() { return; }
+    if found.is_some() {
+        return;
+    }
     match value {
         Value::String(text) => {
             if let Ok(candidate) = url::Url::parse(text) {
@@ -355,8 +607,16 @@ fn collect_matching_image_url(value: &Value, old_path: &str, found: &mut Option<
                 }
             }
         }
-        Value::Array(items) => for item in items { collect_matching_image_url(item, old_path, found); },
-        Value::Object(items) => for item in items.values() { collect_matching_image_url(item, old_path, found); },
+        Value::Array(items) => {
+            for item in items {
+                collect_matching_image_url(item, old_path, found);
+            }
+        }
+        Value::Object(items) => {
+            for item in items.values() {
+                collect_matching_image_url(item, old_path, found);
+            }
+        }
         _ => {}
     }
 }
@@ -428,12 +688,21 @@ pub async fn ima_list_knowledge_bases(
             description: first_string_field(value, &["description", "desc"]),
             base_type: first_string_field(
                 value,
-                &["base_type", "baseType", "knowledge_base_type", "knowledgeBaseType", "type"],
+                &[
+                    "base_type",
+                    "baseType",
+                    "knowledge_base_type",
+                    "knowledgeBaseType",
+                    "type",
+                ],
             ),
             role_type: first_string_field(value, &["role_type", "roleType", "role"]),
         })
         .collect::<Vec<_>>();
-    if knowledge_bases.iter().any(|base| base.kb_id.trim().is_empty()) {
+    if knowledge_bases
+        .iter()
+        .any(|base| base.kb_id.trim().is_empty())
+    {
         return api_error("IMA 返回的知识库列表格式无法识别".to_string(), trace);
     }
     ok(
@@ -504,14 +773,16 @@ pub async fn ima_list_knowledge(
             }
         }
     }
-    folders.extend(["folder_list", "folder_infos", "folder_info_list"]
-        .iter()
-        .find_map(|key| data.get(*key).and_then(Value::as_array))
-        .cloned()
-        .unwrap_or_default()
-        .into_iter()
-        .filter_map(|folder| serde_json::from_value(folder).ok())
-        .collect::<Vec<ImaKnowledgeFolder>>());
+    folders.extend(
+        ["folder_list", "folder_infos", "folder_info_list"]
+            .iter()
+            .find_map(|key| data.get(*key).and_then(Value::as_array))
+            .cloned()
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|folder| serde_json::from_value(folder).ok())
+            .collect::<Vec<ImaKnowledgeFolder>>(),
+    );
     let current_path = data
         .get("current_path")
         .and_then(Value::as_array)
@@ -555,7 +826,10 @@ pub async fn ima_get_knowledge_preview(
         Ok(data) => data,
         Err(err) => return api_error(err, trace),
     };
-    let media_type = data.get("media_type").and_then(Value::as_i64).unwrap_or_default();
+    let media_type = data
+        .get("media_type")
+        .and_then(Value::as_i64)
+        .unwrap_or_default();
     if media_type != 11 {
         return api_error(
             "此类知识库文档暂不支持在 HaoMD 中预览，请在 IMA 客户端打开。".to_string(),
@@ -570,24 +844,9 @@ pub async fn ima_get_knowledge_preview(
     if note_id.is_empty() {
         return api_error("IMA 未返回笔记内容 ID".to_string(), trace);
     }
-    let note_data = match ima_request(
-        &app,
-        "openapi/note/v1/get_doc_content",
-        json!({"note_id":note_id, "target_content_format":2}),
-    )
-    .await
-    {
-        Ok(data) => data,
+    let content = match export_note_markdown(&app, note_id).await {
+        Ok(content) => content,
         Err(err) => return api_error(err, trace),
     };
-    ok(
-        ImaNoteContent {
-            content: note_data
-                .get("content")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_string(),
-        },
-        trace,
-    )
+    ok(ImaNoteContent { content }, trace)
 }
