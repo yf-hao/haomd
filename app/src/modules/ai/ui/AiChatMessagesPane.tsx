@@ -1,5 +1,5 @@
 import type { CSSProperties, Dispatch, RefObject, SetStateAction } from 'react'
-import { memo, useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, memo, useCallback, useEffect, useRef, useState } from 'react'
 import { MarkdownViewer } from '../../../components/MarkdownViewer'
 import { getDictionarySettings } from '../../settings/dictionarySettings'
 import { openDictionary, readDictionaryAudio } from '../../dictionaryService'
@@ -475,6 +475,86 @@ export const AiChatMessagesPane = memo(({
     viewMarkdownSourceLabel,
   ])
 
+  const renderEphemeralMessage = (message: EphemeralAiChatMessage) => {
+    if (message.type === 'image_generation_prompt') {
+      return (
+        <div key={message.id} className="ai-chat-message ai-chat-message-user ai-chat-message-ephemeral">
+          <div className="ai-chat-message-badge ai-chat-message-badge-image-generation">
+            {imageGenerationTemporaryLabel}
+          </div>
+          <div className="ai-chat-message-content">{message.content}</div>
+        </div>
+      )
+    }
+
+    const imageMessage = message
+    return (
+      <div key={imageMessage.id} className="ai-chat-message ai-chat-message-assistant ai-chat-message-image-generation">
+        <div className="ai-chat-message-badge ai-chat-message-badge-image-generation">
+          {imageGenerationTemporaryLabel}
+        </div>
+        <div className="ai-chat-image-card">
+          <div className="ai-chat-image-card-title">{imageMessage.agentName}</div>
+          {imageMessage.status === 'running' && (
+            <div className="ai-chat-image-card-status">{imageGenerationRunningLabel}</div>
+          )}
+          {imageMessage.status === 'failed' && (
+            <div className="ai-chat-image-card-status ai-chat-image-card-status-error">
+              {imageMessage.errorMessage || imageGenerationFailedLabel}
+            </div>
+          )}
+          {imageMessage.status === 'succeeded' && imageMessage.imageUrl && (
+            <>
+              <img className="ai-chat-image-card-preview" src={imageMessage.imageUrl} alt={imageGenerationResultAltLabel} />
+              <div className="ai-chat-image-card-meta">
+                {imageMessage.taskId
+                  ? imageGenerationTaskIdLabelTemplate.replace('{taskId}', imageMessage.taskId)
+                  : null}
+              </div>
+              <div className="ai-chat-message-actions">
+                <button type="button" className="icon-button ai-chat-icon-button" title={imageGenerationCopyUrlLabel} aria-label={imageGenerationCopyUrlLabel} onClick={() => void onCopyImageUrl?.(imageMessage)}>
+                  <span className="ai-chat-icon ai-chat-icon-copy" aria-hidden="true" />
+                </button>
+                <button type="button" className="icon-button ai-chat-icon-button" title={imageGenerationCopyMarkdownLabel} aria-label={imageGenerationCopyMarkdownLabel} onClick={() => void onCopyImageMarkdown?.(imageMessage)}>
+                  <span className="ai-chat-icon ai-chat-icon-source" aria-hidden="true" />
+                </button>
+                <button type="button" className="icon-button ai-chat-icon-button" title={imageGenerationSaveLocalLabel} aria-label={imageGenerationSaveLocalLabel} onClick={() => void onSaveGeneratedImage?.(imageMessage)}>
+                  <span className="ai-chat-icon ai-chat-icon-save" aria-hidden="true" />
+                </button>
+                <button type="button" className="icon-button ai-chat-icon-button" title={imageGenerationInsertEditorLabel} aria-label={imageGenerationInsertEditorLabel} onClick={() => void onInsertGeneratedImage?.(imageMessage)}>
+                  <span className="ai-chat-icon ai-chat-icon-insert" aria-hidden="true" />
+                </button>
+                <button type="button" className="icon-button ai-chat-icon-button" title={imageGenerationSaveToNotesLabel} aria-label={imageGenerationSaveToNotesLabel} onClick={() => void onSaveGeneratedImageToNotes?.(imageMessage)}>
+                  <span className="ai-chat-icon ai-chat-icon-note" aria-hidden="true" />
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    )
+  }
+
+  const ephemeralByAnchor = new Map<string, EphemeralAiChatMessage[]>()
+  const visibleMessageIds = new Set(visibleMessages.map((message) => message.id))
+  const unanchoredEphemeral: EphemeralAiChatMessage[] = []
+  for (const message of ephemeralMessages) {
+    const anchor = message.afterMessageId
+    if (!anchor || !visibleMessageIds.has(anchor)) {
+      unanchoredEphemeral.push(message)
+      continue
+    }
+    const anchored = ephemeralByAnchor.get(anchor) ?? []
+    anchored.push(message)
+    ephemeralByAnchor.set(anchor, anchored)
+  }
+  const renderMessageWithEphemeral = (message: ChatMessageView) => (
+    <Fragment key={message.id}>
+      {renderMessage(message)}
+      {ephemeralByAnchor.get(message.id)?.map(renderEphemeralMessage)}
+    </Fragment>
+  )
+
   return (
     <div
       className={`ai-chat-messages ${aiChatBackgroundUrl ? 'has-ai-chat-background' : ''} ${isResizing ? 'is-ai-chat-resizing' : ''} ai-chat-bg-fit-${aiChatBackgroundSize}`}
@@ -500,74 +580,14 @@ export const AiChatMessagesPane = memo(({
               key={initialScrollKey}
               messages={visibleMessages}
               containerRef={messagesContainerRef}
-              renderMessage={renderMessage}
+              renderMessage={renderMessageWithEphemeral}
               initialAnchor={initialAnchor}
               initialScrollKey={initialScrollKey}
             />
           ) : (
-            renderedMessages.map(renderMessage)
+            renderedMessages.map(renderMessageWithEphemeral)
           )}
-          {ephemeralMessages.map((message) => {
-            if (message.type === 'image_generation_prompt') {
-              return (
-                <div key={message.id} className="ai-chat-message ai-chat-message-user ai-chat-message-ephemeral">
-                  <div className="ai-chat-message-badge ai-chat-message-badge-image-generation">
-                    {imageGenerationTemporaryLabel}
-                  </div>
-                  <div className="ai-chat-message-content">{message.content}</div>
-                </div>
-              )
-            }
-
-            const imageMessage = message
-            return (
-              <div key={imageMessage.id} className="ai-chat-message ai-chat-message-assistant ai-chat-message-image-generation">
-                <div className="ai-chat-message-badge ai-chat-message-badge-image-generation">
-                  {imageGenerationTemporaryLabel}
-                </div>
-                <div className="ai-chat-image-card">
-                  <div className="ai-chat-image-card-title">
-                    {imageMessage.agentName}
-                  </div>
-                  {imageMessage.status === 'running' && (
-                    <div className="ai-chat-image-card-status">{imageGenerationRunningLabel}</div>
-                  )}
-                  {imageMessage.status === 'failed' && (
-                    <div className="ai-chat-image-card-status ai-chat-image-card-status-error">
-                      {imageMessage.errorMessage || imageGenerationFailedLabel}
-                    </div>
-                  )}
-                  {imageMessage.status === 'succeeded' && imageMessage.imageUrl && (
-                    <>
-                      <img className="ai-chat-image-card-preview" src={imageMessage.imageUrl} alt={imageGenerationResultAltLabel} />
-                      <div className="ai-chat-image-card-meta">
-                        {imageMessage.taskId
-                          ? imageGenerationTaskIdLabelTemplate.replace('{taskId}', imageMessage.taskId)
-                          : null}
-                      </div>
-                      <div className="ai-chat-message-actions">
-                        <button type="button" className="icon-button ai-chat-icon-button" title={imageGenerationCopyUrlLabel} aria-label={imageGenerationCopyUrlLabel} onClick={() => void onCopyImageUrl?.(imageMessage)}>
-                          <span className="ai-chat-icon ai-chat-icon-copy" aria-hidden="true" />
-                        </button>
-                        <button type="button" className="icon-button ai-chat-icon-button" title={imageGenerationCopyMarkdownLabel} aria-label={imageGenerationCopyMarkdownLabel} onClick={() => void onCopyImageMarkdown?.(imageMessage)}>
-                          <span className="ai-chat-icon ai-chat-icon-source" aria-hidden="true" />
-                        </button>
-                        <button type="button" className="icon-button ai-chat-icon-button" title={imageGenerationSaveLocalLabel} aria-label={imageGenerationSaveLocalLabel} onClick={() => void onSaveGeneratedImage?.(imageMessage)}>
-                          <span className="ai-chat-icon ai-chat-icon-save" aria-hidden="true" />
-                        </button>
-                        <button type="button" className="icon-button ai-chat-icon-button" title={imageGenerationInsertEditorLabel} aria-label={imageGenerationInsertEditorLabel} onClick={() => void onInsertGeneratedImage?.(imageMessage)}>
-                          <span className="ai-chat-icon ai-chat-icon-insert" aria-hidden="true" />
-                        </button>
-                        <button type="button" className="icon-button ai-chat-icon-button" title={imageGenerationSaveToNotesLabel} aria-label={imageGenerationSaveToNotesLabel} onClick={() => void onSaveGeneratedImageToNotes?.(imageMessage)}>
-                          <span className="ai-chat-icon ai-chat-icon-note" aria-hidden="true" />
-                        </button>
-                      </div>
-                    </>
-                  )}
-                </div>
-              </div>
-            )
-          })}
+          {unanchoredEphemeral.map(renderEphemeralMessage)}
         </div>
       </div>
     </div>

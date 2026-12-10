@@ -150,7 +150,7 @@ export type StartChatOptions = {
    */
   initialState?: ConversationState
   onStateChange?: (state: ConversationState) => void
-  onImageGenerated?: (image: GenerateImageFromChatResult) => void
+  onImageGenerated?: (image: GenerateImageFromChatResult, afterMessageId?: string) => void
   /**
    * 可选：当前会话关联的文档路径。提供后，chatSessionService 会在每轮对话结束时
    * 将会话状态同步到文档会话持久化层。
@@ -684,7 +684,7 @@ export async function createChatSession(options: StartChatOptions): Promise<Chat
                 context: conversationMessages,
                 chatClient: composerClient,
               })
-              options.onImageGenerated?.(generated)
+              options.onImageGenerated?.(generated, assistantId)
               toolResult = {
                 status: 'generated',
                 prompt: generated.prompt,
@@ -1017,7 +1017,7 @@ export async function createChatSession(options: StartChatOptions): Promise<Chat
         context: engineHistoryToChatMessages(state.engineHistory),
         chatClient: composerClient,
       })
-      options.onImageGenerated?.(generated)
+      options.onImageGenerated?.(generated, state.viewMessages.at(-1)?.id)
       return generated
     },
     async setActiveRole(roleId: string): Promise<void> {

@@ -2,12 +2,14 @@ export type AiChatAgentMode = 'chat' | 'image_generation'
 
 export type EphemeralImageGenerationPromptMessage = {
   id: string
+  afterMessageId?: string
   type: 'image_generation_prompt'
   content: string
 }
 
 export type EphemeralImageGenerationResultMessage = {
   id: string
+  afterMessageId?: string
   type: 'image_generation_result'
   prompt: string
   agentId: string

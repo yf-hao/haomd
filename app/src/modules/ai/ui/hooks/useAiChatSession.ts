@@ -65,7 +65,7 @@ export type UseAiChatSessionOptions = {
   ) => Promise<{ ok: boolean; message: string }>
   setStatusMessage?: (message: string) => void
   t?: (key: string, params?: Record<string, string | number>) => string
-  onImageGenerated?: (image: GenerateImageFromChatResult) => void
+  onImageGenerated?: (image: GenerateImageFromChatResult, afterMessageId?: string) => void
   restartToken?: number
 }
 
@@ -443,7 +443,10 @@ export function useAiChatSession(options: UseAiChatSessionOptions): UseAiChatRes
           ...(initialDifyConversationId ? { initialDifyConversationId } : {}),
           ...(initialDifyMapping ? { initialDifyProviderConversations: initialDifyMapping } : {}),
           ...(onImageGeneratedRef.current
-            ? { onImageGenerated: (image: GenerateImageFromChatResult) => onImageGeneratedRef.current?.(image) }
+            ? {
+                onImageGenerated: (image: GenerateImageFromChatResult, afterMessageId?: string) =>
+                  onImageGeneratedRef.current?.(image, afterMessageId),
+              }
             : {}),
           ...(getCurrentMarkdownRef.current
             ? {

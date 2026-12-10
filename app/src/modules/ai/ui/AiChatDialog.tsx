@@ -321,14 +321,15 @@ export const AiChatDialog: FC<AiChatDialogProps> = ({
     onCreateDirectoryInWorkspace,
     setStatusMessage,
     t,
-    onImageGenerated: ({ prompt, model, result }) => {
+    onImageGenerated: ({ prompt, model, result }, afterMessageId) => {
       const promptMessageId = createEphemeralId('image_prompt')
       const resultMessageId = createEphemeralId('image_result')
       setEphemeralMessages((previous) => [
         ...previous,
-        { id: promptMessageId, type: 'image_generation_prompt', content: prompt },
+        { id: promptMessageId, afterMessageId, type: 'image_generation_prompt', content: prompt },
         {
           id: resultMessageId,
+          afterMessageId,
           type: 'image_generation_result',
           prompt,
           agentId: model.id,
@@ -612,9 +613,10 @@ export const AiChatDialog: FC<AiChatDialogProps> = ({
       const resultMessageId = createEphemeralId('image_result')
       setEphemeralMessages((prev) => [
         ...prev,
-        { id: promptMessageId, type: 'image_generation_prompt', content: prompt },
+        { id: promptMessageId, afterMessageId: state?.viewMessages.at(-1)?.id, type: 'image_generation_prompt', content: prompt },
         {
           id: resultMessageId,
+          afterMessageId: state?.viewMessages.at(-1)?.id,
           type: 'image_generation_result',
           prompt,
           agentId: imageAgent.id,
