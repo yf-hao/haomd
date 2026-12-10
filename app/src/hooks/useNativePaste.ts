@@ -90,39 +90,35 @@ export function useNativePaste(
           return
         }
 
-        // 优先尝试图片粘贴（合并路径：一次 IPC 完成检测+保存）
-        if (tryPasteImage) {
-          try {
-            const pasted = await tryPasteImage()
-            if (pasted) {
-              event.preventDefault()
-              event.stopPropagation()
-              return
-            }
-          } catch (err) {
-            console.error('[useNativePaste] tryPasteImage error:', err)
-          }
-        }
-
+        // 阻止 WebView 的默认动作必须同步完成；之后先识别剪贴板类型，
+        // 只有确认内容是图片时才调用会检查文档保存状态的图片处理器。
         event.preventDefault()
         event.stopPropagation()
 
-        void readClipboardForPaste()
-          .then((content) => {
-            if (getCurrentView() !== currentView) return
-            if (content.kind === 'image') {
-              return dispatchNativePasteImage()
+        try {
+          const content = await readClipboardForPaste()
+          if (getCurrentView() !== currentView) return
+          if (content.kind === 'text') {
+            if (content.text) insertText(content.text, currentView)
+            return
+          }
+          if (content.kind !== 'image') {
+            console.warn('[useNativePaste] unexpected/empty clipboard content')
+            return
+          }
+
+          if (tryPasteImage) {
+            try {
+              if (await tryPasteImage()) return
+            } catch (err) {
+              console.error('[useNativePaste] tryPasteImage error:', err)
             }
-            if (content.kind !== 'text' || !content.text) {
-              console.warn('[useNativePaste] unexpected/empty clipboard content')
-              return
-            }
-            insertText(content.text, currentView)
-          })
-          .catch((err) => {
-            console.error('[useNativePaste] readClipboardForPaste error:', err)
-            setStatusMessage(err instanceof Error ? err.message : String(err))
-          })
+          }
+          if (getCurrentView() === currentView) await dispatchNativePasteImage()
+        } catch (err) {
+          console.error('[useNativePaste] readClipboardForPaste error:', err)
+          setStatusMessage(err instanceof Error ? err.message : String(err))
+        }
       }
 
       // Windows WebView2 dispatches Ctrl+V keydown only to document level,
