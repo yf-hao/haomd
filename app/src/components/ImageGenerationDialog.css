@@ -98,50 +98,30 @@
   flex-wrap: wrap;
 }
 
-.image-generation-history {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-height: 0;
-}
-
-.image-generation-history-title {
-  font-size: calc(var(--ui-font-settings) - 1px);
-  font-weight: 600;
-  color: var(--theme-text-default);
-}
-
-.image-generation-history-item {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  text-align: left;
-  border: 1px solid var(--theme-border-subtle);
-  border-radius: 10px;
-  background: var(--theme-surface-preview);
-  padding: 10px 12px;
-  cursor: pointer;
-}
-
-.image-generation-history-item:hover {
-  border-color: var(--theme-border-input-strong);
-}
-
-.image-generation-history-prompt {
-  font-size: calc(var(--ui-font-settings) - 1px);
-  color: var(--theme-text-default);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.image-generation-history-meta {
-  font-size: calc(var(--ui-font-settings) - 2px);
-  color: var(--theme-text-subtle);
-}
-
 .image-generation-preview-actions .modal-btn {
   text-decoration: none;
+}
+
+.image-generation-button-spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: 8px;
+  vertical-align: -2px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: image-generation-spin 0.75s linear infinite;
+}
+
+@keyframes image-generation-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .image-generation-button-spinner {
+    animation-duration: 1.8s;
+  }
 }
 
 @media (max-width: 960px) {

@@ -201,6 +201,7 @@ macro_rules! app_invoke_handler {
             run_skill_script,
             ai_http_request,
             run_modelscope_image_generation,
+            run_openai_image_generation,
             load_backup_settings,
             save_backup_settings,
             load_cloud_settings,

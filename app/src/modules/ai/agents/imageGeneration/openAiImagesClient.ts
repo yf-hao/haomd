@@ -13,7 +13,7 @@ type BackendImageGenerationResult = {
   raw?: unknown
 }
 
-export async function runModelscopeImageGeneration(
+export async function runOpenAiImagesGeneration(
   provider: ImageGenerationAgentProvider,
   request: ImageGenerationRequest,
 ): Promise<ImageGenerationResult> {
@@ -22,7 +22,7 @@ export async function runModelscopeImageGeneration(
   }
 
   const response = await invoke<BackendResult<BackendImageGenerationResult>>(
-    'run_modelscope_image_generation',
+    'run_openai_image_generation',
     {
       req: {
         apiKey: provider.apiKey,

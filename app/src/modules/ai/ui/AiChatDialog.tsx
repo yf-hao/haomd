@@ -42,7 +42,6 @@ import { useThemeContext } from '../../theme/ThemeContext'
 import type { EphemeralAiChatMessage, EphemeralImageGenerationResultMessage } from './imageGenerationEphemeral'
 import { createEphemeralId } from './imageGenerationEphemeral'
 import { runImageGenerationWithAgent } from '../agents/imageGeneration/imageGenerationAgentService'
-import { appendImageGenerationHistory } from '../agents/imageGeneration/imageGenerationHistoryRepo'
 import {
   buildImageMarkdown,
   insertGeneratedImageIntoEditor,
@@ -52,7 +51,6 @@ import { saveImageGenerationToNotes } from '../agents/imageGeneration/imageGener
 
 const EMPTY_MESSAGES: ChatMessageView[] = []
 const AI_CHAT_AGENT_STORAGE_KEY = 'haomd_ai_chat_selected_agent_id'
-const EMPTY_AGENT_OPTION = { id: '', name: 'Agent' }
 const DOC_PATH_SWITCH_DELAY_MS = 800
 const DELETE_CONFIRM_TOKENS = new Set(['确认', '确认删除', '是', '确定', 'ok', 'okay', 'yes', 'y', 'confirm'])
 const DELETE_CANCEL_TOKENS = new Set(['取消', '算了', '否', '不用了', 'cancel', 'no', 'n'])
@@ -250,6 +248,7 @@ export const AiChatDialog: FC<AiChatDialogProps> = ({
     providerType,
     error,
     sendMessage,
+    generateImageFromContext,
     stop,
     stopAndTruncate,
     changeRole,
@@ -268,7 +267,7 @@ export const AiChatDialog: FC<AiChatDialogProps> = ({
     entryMode,
     initialContext,
     open: open && docPathReady,
-    selectedAgentId: activeAgentMode === 'chat' ? activeAgentId : null,
+    selectedAgentId: null,
     docPath: stableDocPath,
     legacyDocPath: persistableFilePath,
     getCurrentMarkdown,
@@ -322,6 +321,25 @@ export const AiChatDialog: FC<AiChatDialogProps> = ({
     onCreateDirectoryInWorkspace,
     setStatusMessage,
     t,
+    onImageGenerated: ({ prompt, model, result }) => {
+      const promptMessageId = createEphemeralId('image_prompt')
+      const resultMessageId = createEphemeralId('image_result')
+      setEphemeralMessages((previous) => [
+        ...previous,
+        { id: promptMessageId, type: 'image_generation_prompt', content: prompt },
+        {
+          id: resultMessageId,
+          type: 'image_generation_result',
+          prompt,
+          agentId: model.id,
+          agentName: model.name,
+          status: 'succeeded',
+          imageUrl: result.imageUrl,
+          taskId: result.taskId,
+        },
+      ])
+      beginNewChatTurnFollow()
+    },
     restartToken: docConversationReloadToken,
   })
 
@@ -448,14 +466,7 @@ export const AiChatDialog: FC<AiChatDialogProps> = ({
         const providers = state.providers ?? []
         setAgents(providers)
 
-        const storedId =
-          typeof localStorage !== 'undefined'
-            ? localStorage.getItem(AI_CHAT_AGENT_STORAGE_KEY)
-            : null
-        const preferredId =
-          (storedId && providers.some((item) => item.id === storedId) ? storedId : null)
-          ?? null
-        setActiveAgentId(preferredId)
+        setActiveAgentId(null)
       } catch (error) {
         console.warn('[AiChatDialog] load agents failed', error)
         if (!cancelled) {
@@ -567,6 +578,25 @@ export const AiChatDialog: FC<AiChatDialogProps> = ({
     const contentToSend = getDraft()
     const directoryKey = activeDirectoryKey ?? '/'
 
+    const chatImageCommand = contentToSend.trim().match(/^\/image\s+([\s\S]+)$/i)
+    if (activeAgentMode === 'chat' && chatImageCommand) {
+      const request = chatImageCommand[1].trim()
+      if (!request || imageGenerationRunning) return
+      clearHistoryBrowse()
+      clearDraft()
+      appendAiInputHistory(directoryKey, contentToSend)
+      setImageGenerationRunning(true)
+      try {
+        if (!generateImageFromContext) throw new Error('图片生成入口尚未就绪')
+        await generateImageFromContext(request)
+      } catch (error) {
+        setStatusMessage?.(error instanceof Error ? error.message : '图片生成失败')
+      } finally {
+        setImageGenerationRunning(false)
+      }
+      return
+    }
+
     if (activeAgentMode === 'image_generation') {
       const prompt = contentToSend.trim()
       if (!prompt || imageGenerationRunning) return
@@ -597,12 +627,6 @@ export const AiChatDialog: FC<AiChatDialogProps> = ({
 
       try {
         const result = await runImageGenerationWithAgent(imageAgent, { prompt })
-        appendImageGenerationHistory({
-          agentId: imageAgent.id,
-          agentName: imageAgent.name,
-          prompt,
-          result,
-        })
         setEphemeralMessages((prev) =>
           prev.map((message) =>
             message.id === resultMessageId && message.type === 'image_generation_result'
@@ -850,6 +874,7 @@ export const AiChatDialog: FC<AiChatDialogProps> = ({
         runAppCommand: commandBridge?.runAppCommand,
         showModal: (message: string) => setSlashModalMessage(message),
         getRecentMessagesForDigest: getRecentMessagesForDigest,
+        generateImageFromContext,
         openHistoryDialog: ({ docPath }) => {
           const key = docPath ?? activeDirectoryKey ?? '/'
           setHistoryDialogDirKey(key)
@@ -1311,23 +1336,6 @@ export const AiChatDialog: FC<AiChatDialogProps> = ({
     ),
   )
   const isProcessing = loading || isStreamingUI
-  const agentGroups = [
-    {
-      id: 'chat',
-      label: 'Chat Agent',
-      options: agents
-        .filter((agent) => agent.kind === 'chat')
-        .map((agent) => ({ value: agent.id, label: agent.name })),
-    },
-    {
-      id: 'image_generation',
-      label: 'Image Generation Agent',
-      options: agents
-        .filter((agent) => agent.kind === 'image_generation')
-        .map((agent) => ({ value: agent.id, label: agent.name })),
-    },
-  ].filter((group) => group.options.length > 0)
-
   const roles = systemPromptInfo?.roles ?? []
   const activeRoleId = systemPromptInfo?.activeRoleId
   const lastMessage = messages[messages.length - 1]
@@ -1470,10 +1478,6 @@ export const AiChatDialog: FC<AiChatDialogProps> = ({
           models={availableModels}
           activeModelId={activeModelId}
           onChangeModel={handleModelChange}
-          agents={[EMPTY_AGENT_OPTION]}
-          agentGroups={agentGroups}
-          activeAgentId={activeAgentId ?? ''}
-          onChangeAgent={(value) => setActiveAgentId(value || null)}
           attachedImageDataUrl={attachedImageDataUrl}
           onAttachImage={(dataUrl) => {
             if (providerType !== 'dify') {

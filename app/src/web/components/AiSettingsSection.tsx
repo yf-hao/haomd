@@ -49,7 +49,7 @@ export function AiSettingsSection({
   useEffect(() => {
     const provider = settings?.providers.find((item) => item.id === settings.defaultProviderId) ?? settings?.providers[0]
     if (!provider) return
-    setProviderType(provider.providerType ?? 'openai')
+    setProviderType(provider.providerType === 'dify' ? 'openai' : provider.providerType ?? 'openai')
     setBaseUrl(provider.baseUrl)
     setApiKey(provider.apiKey)
     setModelId(provider.defaultModelId ?? provider.models[0]?.id ?? '')
@@ -64,7 +64,6 @@ export function AiSettingsSection({
         Provider 类型
         <select value={providerType} onChange={(event) => setProviderType(event.target.value as ProviderType)}>
           <option value="openai">OpenAI Compatible</option>
-          <option value="dify">Dify</option>
         </select>
       </label>
       <label>

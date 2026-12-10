@@ -51,7 +51,7 @@ export const emptySettings: AiSettingsState = {
   defaultProviderId: undefined,
 }
 
-export type AgentPlatform = 'dify' | 'coze' | 'modelscope_image' | 'other'
+export type AgentPlatform = 'dify' | 'coze' | 'modelscope_image' | 'openai_images' | 'other'
 
 export type AgentKind = 'chat' | 'image_generation'
 
@@ -69,11 +69,13 @@ export type AgentProvider = {
 export type AgentSettingsState = {
   providers: AgentProvider[]
   defaultProviderId?: string
+  defaultImageGenerationProviderId?: string
 }
 
 export const emptyAgentSettings: AgentSettingsState = {
   providers: [],
   defaultProviderId: undefined,
+  defaultImageGenerationProviderId: undefined,
 }
 
 export type DefaultChatConfig = {

@@ -5,7 +5,7 @@ export type ImageGenerationAgentProvider = {
   name: string
   baseUrl: string
   apiKey: string
-  platform: 'modelscope_image' | 'other'
+  platform: 'openai_images'
   modelId: string
   defaultAspectRatio?: string
 }

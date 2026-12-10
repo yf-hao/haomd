@@ -16,6 +16,7 @@ export type AgentProviderCfg = {
 export type AgentSettingsCfg = {
   providers: AgentProviderCfg[]
   default_provider_id?: string | null
+  default_image_generation_provider_id?: string | null
 }
 
 export function fromCfg(cfg: AgentSettingsCfg | null | undefined): AgentSettingsState {
@@ -29,7 +30,7 @@ export function fromCfg(cfg: AgentSettingsCfg | null | undefined): AgentSettings
   }
 
   const toPlatform = (value?: string | null): AgentPlatform => {
-    if (value === 'coze' || value === 'other' || value === 'dify' || value === 'modelscope_image') {
+    if (value === 'coze' || value === 'other' || value === 'dify' || value === 'modelscope_image' || value === 'openai_images') {
       return value
     }
     return 'dify'
@@ -42,11 +43,14 @@ export function fromCfg(cfg: AgentSettingsCfg | null | undefined): AgentSettings
       baseUrl: p.base_url,
       apiKey: p.api_key,
       kind: toKind(p.kind),
-      platform: toPlatform(p.platform),
+      platform: p.kind === 'image_generation' && p.platform === 'modelscope_image'
+        ? 'openai_images'
+        : toPlatform(p.platform),
       modelId: p.model_id ?? undefined,
       defaultAspectRatio: p.default_aspect_ratio ?? undefined,
     })),
     defaultProviderId: cfg.default_provider_id ?? undefined,
+    defaultImageGenerationProviderId: cfg.default_image_generation_provider_id ?? undefined,
   }
 }
 
@@ -63,6 +67,7 @@ export function toCfg(state: AgentSettingsState): AgentSettingsCfg {
       default_aspect_ratio: p.defaultAspectRatio ?? null,
     })),
     default_provider_id: state.defaultProviderId ?? null,
+    default_image_generation_provider_id: state.defaultImageGenerationProviderId ?? null,
   }
 }
 

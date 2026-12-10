@@ -12,6 +12,7 @@ import type { ProviderType, VisionMode, VisionTask, UploadedFileRef } from '../.
 import type { UseAiChatResult } from './useAiChat'
 import type { AiChatSessionKey } from '../../application/aiChatSessionService'
 import type { ChatSession, StartChatOptions } from '../../application/chatSessionService'
+import type { GenerateImageFromChatResult } from '../../application/imageGenerationFromChat'
 import { createChatSession } from '../../application/chatSessionService'
 import { docConversationService, subscribeDocConversationEvents, type DocConversationEvent, type CompressionStatusEvent } from '../../application/docConversationService'
 import { ensureSessionAutoTitle } from '../../application/sessionAutoTitleService'
@@ -64,6 +65,7 @@ export type UseAiChatSessionOptions = {
   ) => Promise<{ ok: boolean; message: string }>
   setStatusMessage?: (message: string) => void
   t?: (key: string, params?: Record<string, string | number>) => string
+  onImageGenerated?: (image: GenerateImageFromChatResult) => void
   restartToken?: number
 }
 
@@ -230,6 +232,7 @@ export function useAiChatSession(options: UseAiChatSessionOptions): UseAiChatRes
     onCreateDirectoryInWorkspace,
     setStatusMessage,
     t,
+    onImageGenerated,
     restartToken = 0,
   } = options
   const sanitizedLegacyDocPath = normalizePersistableDocPath(legacyDocPath)
@@ -270,6 +273,7 @@ export function useAiChatSession(options: UseAiChatSessionOptions): UseAiChatRes
   const onCreateDirectoryInWorkspaceRef = useRef(onCreateDirectoryInWorkspace)
   const setStatusMessageRef = useRef(setStatusMessage)
   const tRef = useRef(t)
+  const onImageGeneratedRef = useRef(onImageGenerated)
   const pendingDocPathRef = useRef<string | undefined>(undefined)
   const lastBoundDocPathRef = useRef<string | undefined>(undefined)
   const migrationTimerRef = useRef<number | null>(null)
@@ -341,6 +345,10 @@ export function useAiChatSession(options: UseAiChatSessionOptions): UseAiChatRes
   useEffect(() => {
     tRef.current = t
   }, [t])
+
+  useEffect(() => {
+    onImageGeneratedRef.current = onImageGenerated
+  }, [onImageGenerated])
 
   useEffect(() => {
     if (!sanitizedDocPath || shouldUsePdfDocPersistence) return
@@ -434,6 +442,9 @@ export function useAiChatSession(options: UseAiChatSessionOptions): UseAiChatRes
           ...(sanitizedDocPath && shouldUseDocPersistence ? { docPath: sanitizedDocPath } : {}),
           ...(initialDifyConversationId ? { initialDifyConversationId } : {}),
           ...(initialDifyMapping ? { initialDifyProviderConversations: initialDifyMapping } : {}),
+          ...(onImageGeneratedRef.current
+            ? { onImageGenerated: (image: GenerateImageFromChatResult) => onImageGeneratedRef.current?.(image) }
+            : {}),
           ...(getCurrentMarkdownRef.current
             ? {
                 getCurrentMarkdown: () => getCurrentMarkdownRef.current?.() ?? '',
@@ -1041,6 +1052,10 @@ export function useAiChatSession(options: UseAiChatSessionOptions): UseAiChatRes
     error,
     send,
     sendMessage,
+    generateImageFromContext: (request: string, aspectRatio?: string) => {
+      if (!session) return Promise.reject(new Error('聊天会话尚未准备好'))
+      return session.generateImageFromContext(request, aspectRatio)
+    },
     sendVisionTask,
     stop,
     stopAndTruncate,

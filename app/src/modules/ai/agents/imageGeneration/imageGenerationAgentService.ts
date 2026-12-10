@@ -1,6 +1,6 @@
 import { loadAgentSettingsState } from '../../config/agentSettingsRepo'
 import type { AgentProvider } from '../../domain/types'
-import { runModelscopeImageGeneration } from './modelscopeImageGenerationClient'
+import { runOpenAiImagesGeneration } from './openAiImagesClient'
 import type {
   ImageGenerationAgentProvider,
   ImageGenerationRequest,
@@ -11,7 +11,7 @@ export function toImageGenerationAgentProvider(agent: AgentProvider): ImageGener
   if (agent.kind !== 'image_generation') {
     throw new Error('当前 Agent 不是图片生成类型')
   }
-  if (agent.platform !== 'modelscope_image') {
+  if (agent.platform !== 'openai_images') {
     throw new Error(`当前暂不支持 ${agent.platform} 图片生成 Agent`)
   }
   if (!agent.baseUrl.trim()) {
@@ -47,7 +47,7 @@ export async function runImageGenerationWithAgent(
   const latestAgents = await loadImageGenerationAgents()
   const latestAgent = latestAgents.find((item) => item.id === agent.id) ?? agent
   const provider = toImageGenerationAgentProvider(latestAgent)
-  return runModelscopeImageGeneration(provider, {
+  return runOpenAiImagesGeneration(provider, {
     ...request,
     aspectRatio: request.aspectRatio ?? provider.defaultAspectRatio,
   })

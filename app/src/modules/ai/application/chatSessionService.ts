@@ -90,6 +90,12 @@ import {
 } from './httpRequestBuiltinTool'
 import type { HttpRequestArgs } from '../platform/httpRequestService'
 import {
+  GENERATE_IMAGE_FROM_CHAT_TOOL,
+  generateImageFromChatToolSchema,
+  generateImageFromChatContext,
+  type GenerateImageFromChatResult,
+} from './imageGenerationFromChat'
+import {
   SAVE_OR_EXPORT_CURRENT_DOCUMENT_TOOL_NAME,
   saveOrExportCurrentDocumentToolSchema,
   executeSaveOrExportCurrentDocument,
@@ -144,6 +150,7 @@ export type StartChatOptions = {
    */
   initialState?: ConversationState
   onStateChange?: (state: ConversationState) => void
+  onImageGenerated?: (image: GenerateImageFromChatResult) => void
   /**
    * 可选：当前会话关联的文档路径。提供后，chatSessionService 会在每轮对话结束时
    * 将会话状态同步到文档会话持久化层。
@@ -202,6 +209,7 @@ export type ChatSession = {
     content: string,
     options?: { hideInView?: boolean; attachments?: UploadedFileRef[]; viewContent?: string },
   ): Promise<void>
+  generateImageFromContext(request: string, aspectRatio?: string): Promise<GenerateImageFromChatResult>
   /** 上传附件并返回引用，供 UI 预览及后续发送 */
   uploadAttachment(file: File, kind?: AttachmentKind): Promise<UploadedFileRef>
   /** 带附件发送消息（目前用于 Dify 图片），供未来 UI 按需调用 */
@@ -646,7 +654,9 @@ export async function createChatSession(options: StartChatOptions): Promise<Chat
             ? (options.t?.('ai.httpRequestTool') ?? 'HTTP request')
             : tc.function.name === LOCAL_DICTIONARY_LOOKUP_TOOL_NAME
               ? (options.t?.('ai.localDictionaryLookupTool') ?? 'Local dictionary lookup')
-              : tc.function.name.replace(/^mcp__/, '').replace(/__/g, '/')
+              : tc.function.name === GENERATE_IMAGE_FROM_CHAT_TOOL
+                ? (options.t?.('ai.generateImageTool') ?? 'Generate image')
+                : tc.function.name.replace(/^mcp__/, '').replace(/__/g, '/')
           state = upsertAssistantToolExecution(state, assistantId, {
             id: tc.id,
             label: toolLabel,
@@ -664,7 +674,23 @@ export async function createChatSession(options: StartChatOptions): Promise<Chat
             // Built-in tools are handled locally; MCP tools are routed to servers
             let toolResult: unknown
             let dictionaryPronunciation: AssistantDictionaryPronunciation | null = null
-            if (tc.function.name === LOCAL_DICTIONARY_LOOKUP_TOOL_NAME) {
+            if (tc.function.name === GENERATE_IMAGE_FROM_CHAT_TOOL) {
+              const composerClient = clientOverride ?? client
+              if (!composerClient) throw new Error('当前聊天模型不可用，无法整理图片提示词')
+              const args = parsedArgs as { request?: string; aspectRatio?: string }
+              const generated = await generateImageFromChatContext.execute({
+                request: typeof args.request === 'string' ? args.request : '',
+                aspectRatio: args.aspectRatio,
+                context: conversationMessages,
+                chatClient: composerClient,
+              })
+              options.onImageGenerated?.(generated)
+              toolResult = {
+                status: 'generated',
+                prompt: generated.prompt,
+                model: generated.model.name,
+              }
+            } else if (tc.function.name === LOCAL_DICTIONARY_LOOKUP_TOOL_NAME) {
               const dictionaryResult = await executeLocalDictionaryLookup(parsedArgs as { query?: unknown })
               dictionaryPronunciation = dictionaryResult.pronunciation
               localDictionaryPronunciation = dictionaryPronunciation ?? localDictionaryPronunciation
@@ -982,6 +1008,18 @@ export async function createChatSession(options: StartChatOptions): Promise<Chat
         modelId: currentModelId,
       }
     },
+    async generateImageFromContext(request: string, aspectRatio?: string): Promise<GenerateImageFromChatResult> {
+      const composerClient = client
+      if (!composerClient) throw new Error('当前聊天模型不可用，无法整理图片提示词')
+      const generated = await generateImageFromChatContext.execute({
+        request,
+        aspectRatio,
+        context: engineHistoryToChatMessages(state.engineHistory),
+        chatClient: composerClient,
+      })
+      options.onImageGenerated?.(generated)
+      return generated
+    },
     async setActiveRole(roleId: string): Promise<void> {
       if (disposed) return
       const { activeRoleId, systemPrompt } = getSystemPromptByRoleId(systemPromptInfo.roles, roleId)
@@ -1229,6 +1267,7 @@ export async function createChatSession(options: StartChatOptions): Promise<Chat
       const isOpenAIProvider = providerType === 'openai'
       const builtinTools: OpenAIToolDef[] = isOpenAIProvider
         ? [
+          generateImageFromChatToolSchema,
           ...(canUseLocalDictionaryTool ? [localDictionaryLookupToolSchema] : []),
           writeToNotesToolSchema,
           httpRequestToolSchema,

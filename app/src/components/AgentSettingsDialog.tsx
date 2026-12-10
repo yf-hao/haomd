@@ -19,8 +19,6 @@ export type AgentSettingsDialogProps = {
   onOpenImageGeneration?: (agentId?: string | null) => void
 }
 
-type AgentTab = AgentKind
-
 type AgentDraft = {
   name: string
   baseUrl: string
@@ -52,7 +50,7 @@ const emptyImageGenerationDraft: AgentDraft = {
   baseUrl: '',
   apiKey: '',
   kind: 'image_generation',
-  platform: 'modelscope_image',
+  platform: 'openai_images',
   modelId: '',
   defaultAspectRatio: '',
 }
@@ -67,8 +65,8 @@ export const AgentSettingsDialog: FC<AgentSettingsDialogProps> = ({ open, onClos
   const { t } = useI18n()
   const { load, save } = useAgentSettingsPersistence()
   const [settings, setSettings] = useState(emptyAgentSettings)
-  const [draft, setDraft] = useState<AgentDraft>(createEmptyDraft('chat'))
-  const [activeTab, setActiveTab] = useState<AgentTab>('chat')
+  const [draft, setDraft] = useState<AgentDraft>(createEmptyDraft('image_generation'))
+  const activeTab: AgentKind = 'image_generation'
   const [editingId, setEditingId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [initialSnapshot, setInitialSnapshot] = useState(emptyAgentSettings)
@@ -81,8 +79,7 @@ export const AgentSettingsDialog: FC<AgentSettingsDialogProps> = ({ open, onClos
       { value: 'other', label: t('agent.platformOther') },
     ],
     image_generation: [
-      { value: 'modelscope_image', label: t('agent.platformModelscopeImage') },
-      { value: 'other', label: t('agent.platformOther') },
+      { value: 'openai_images', label: t('agent.platformOpenAiImages') },
     ],
   }
 
@@ -114,8 +111,7 @@ export const AgentSettingsDialog: FC<AgentSettingsDialogProps> = ({ open, onClos
       if (disposed) return
       setSettings(state)
       setInitialSnapshot(state)
-      setActiveTab('chat')
-      setDraft(createEmptyDraft('chat'))
+      setDraft(createEmptyDraft('image_generation'))
       setEditingId(null)
       setError(null)
       setPlatformOpen(false)
@@ -223,14 +219,6 @@ export const AgentSettingsDialog: FC<AgentSettingsDialogProps> = ({ open, onClos
     </div>
   )
 
-  const handleTabChange = (nextTab: AgentTab) => {
-    setActiveTab(nextTab)
-    setEditingId(null)
-    setPlatformOpen(false)
-    setError(null)
-    setDraft(createEmptyDraft(nextTab))
-  }
-
   const handleResetDraft = () => {
     setDraft(createEmptyDraft(activeTab))
     setEditingId(null)
@@ -309,7 +297,6 @@ export const AgentSettingsDialog: FC<AgentSettingsDialogProps> = ({ open, onClos
 
   const handleEdit = (provider: AgentProvider) => {
     setEditingId(provider.id)
-    setActiveTab(provider.kind)
     setDraft({
       name: provider.name,
       baseUrl: provider.baseUrl,
@@ -326,9 +313,13 @@ export const AgentSettingsDialog: FC<AgentSettingsDialogProps> = ({ open, onClos
     setSettings((prev) => {
       const nextProviders = prev.providers.filter((p) => p.id !== id)
       const nextDefault = prev.defaultProviderId === id ? nextProviders[0]?.id : prev.defaultProviderId
+      const nextImageDefault = prev.defaultImageGenerationProviderId === id
+        ? nextProviders.find((p) => p.kind === 'image_generation')?.id
+        : prev.defaultImageGenerationProviderId
       return {
         providers: nextProviders,
         defaultProviderId: nextDefault,
+        defaultImageGenerationProviderId: nextImageDefault,
       }
     })
 
@@ -340,7 +331,7 @@ export const AgentSettingsDialog: FC<AgentSettingsDialogProps> = ({ open, onClos
   const handleSetDefault = (id: string) => {
     setSettings((prev) => ({
       ...prev,
-      defaultProviderId: id,
+      defaultImageGenerationProviderId: id,
     }))
   }
 
@@ -425,7 +416,9 @@ export const AgentSettingsDialog: FC<AgentSettingsDialogProps> = ({ open, onClos
     onClose()
   }
 
-  const defaultProvider = settings.providers.find((p) => p.id === settings.defaultProviderId)
+  const defaultProvider = settings.providers.find(
+    (p) => p.id === (settings.defaultImageGenerationProviderId ?? settings.defaultProviderId),
+  )
   const currentTabDefaultProvider = defaultProvider?.kind === activeTab ? defaultProvider : null
   const preferredImageGenerationProvider =
     activeTab === 'image_generation'
@@ -435,28 +428,47 @@ export const AgentSettingsDialog: FC<AgentSettingsDialogProps> = ({ open, onClos
         ?? null
       : null
 
+  const handleOpenImageGeneration = async () => {
+    let nextSettings = settings
+    let agentId = preferredImageGenerationProvider?.id ?? null
+    const hasDraft = draft.name.trim()
+      || draft.baseUrl.trim()
+      || draft.apiKey.trim()
+      || draft.modelId.trim()
+      || draft.defaultAspectRatio.trim()
+
+    if (hasDraft) {
+      const provider = applyDraftToProvider()
+      if (!provider) return
+      const nextProviders = [...settings.providers]
+      const existingIndex = nextProviders.findIndex((item) => item.id === provider.id)
+      if (existingIndex >= 0) nextProviders[existingIndex] = provider
+      else nextProviders.push(provider)
+      nextSettings = { ...settings, providers: nextProviders }
+      agentId = provider.id
+    }
+
+    if (!agentId) {
+      setError(t('agent.needAtLeastOne'))
+      return
+    }
+    const saved = await save(nextSettings)
+    if (!saved) {
+      setError(t('agent.saveFailed'))
+      return
+    }
+    setSettings(nextSettings)
+    setInitialSnapshot(nextSettings)
+    onClose()
+    onOpenImageGeneration?.(agentId)
+  }
+
   if (!open) return null
 
   return (
     <div className="modal-backdrop">
       <div className="modal modal-agent-settings" onKeyDownCapture={handleKeyDownCapture}>
         <div className="modal-title">{t('agent.title')}</div>
-        <div className="agent-settings-tabs" role="tablist" aria-label={t('agent.title')}>
-          <button
-            type="button"
-            className={`agent-settings-tab${activeTab === 'chat' ? ' is-active' : ''}`}
-            onClick={() => handleTabChange('chat')}
-          >
-            {t('agent.chatTab')}
-          </button>
-          <button
-            type="button"
-            className={`agent-settings-tab${activeTab === 'image_generation' ? ' is-active' : ''}`}
-            onClick={() => handleTabChange('image_generation')}
-          >
-            {t('agent.imageGenerationTab')}
-          </button>
-        </div>
         <div className="modal-content agent-settings-body">
           <div className="agent-settings-column-left">
             <form onSubmit={handleAddOrUpdate} className="agent-settings-form">
@@ -534,7 +546,7 @@ export const AgentSettingsDialog: FC<AgentSettingsDialogProps> = ({ open, onClos
                 <div className="agent-meta">{t('agent.noProvider')}</div>
               )}
               {visibleProviders.map((provider) => {
-                const isDefault = provider.id === settings.defaultProviderId
+                const isDefault = provider.id === (settings.defaultImageGenerationProviderId ?? settings.defaultProviderId)
                 const isEditing = provider.id === editingId
                 return (
                   <div
@@ -581,7 +593,7 @@ export const AgentSettingsDialog: FC<AgentSettingsDialogProps> = ({ open, onClos
                   variant="tertiary"
                   type="button"
                   disabled={!preferredImageGenerationProvider}
-                  onClick={() => onOpenImageGeneration?.(preferredImageGenerationProvider?.id ?? null)}
+                  onClick={() => void handleOpenImageGeneration()}
                 >
                   {t('agent.openImageGeneration')}
                 </Button>

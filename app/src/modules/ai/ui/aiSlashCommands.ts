@@ -20,6 +20,7 @@ export type AiSlashCommandContext = {
   getRecentMessagesForDigest?: (limit: number) => ChatMessageView[]
   /** 在当前 AI Chat 中打开输入历史弹窗（例如 /list 命令） */
   openHistoryDialog?: (payload: { docPath?: string }) => void
+  generateImageFromContext?: (request: string) => Promise<unknown>
 }
 
 export type AiSlashCommandHandler = (ctx: AiSlashCommandContext, args: string[]) => Promise<void> | void
@@ -31,6 +32,26 @@ export type AiSlashCommandDef = {
 }
 
 const slashCommands: Record<string, AiSlashCommandDef> = {
+  image: {
+    name: 'image',
+    description: '结合当前聊天上下文生成图片：/image 图片描述',
+    async handler(ctx, args) {
+      const request = args.join(' ').trim()
+      if (!request) {
+        ctx.showModal?.('用法：/image 图片描述')
+        return
+      }
+      if (!ctx.generateImageFromContext) {
+        ctx.showModal?.('当前图片生成入口尚未就绪。')
+        return
+      }
+      try {
+        await ctx.generateImageFromContext(request)
+      } catch (error) {
+        ctx.showModal?.(error instanceof Error ? error.message : '图片生成失败')
+      }
+    },
+  },
   clear: {
     name: 'clear',
     description: '清空当前 AI 会话历史',

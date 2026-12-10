@@ -41,6 +41,7 @@ export type UseAiChatResult = {
       onRestoreAttachedImage?: (dataUrl: string) => void
     },
   ) => Promise<void>
+  generateImageFromContext?: (request: string, aspectRatio?: string) => Promise<unknown>
   sendVisionTask: (task: VisionTask, options?: { hideUserInView?: boolean }) => Promise<void>
   stop: () => void
   stopAndTruncate: (messageId: string, length: number) => void

@@ -51,14 +51,10 @@ export interface AiChatComposerProps {
   inputPlaceholder?: string
   onChangeRole?: (roleId: string) => void
   onChangeModel?: (modelId: string) => void
-  onChangeAgent?: (agentId: string) => void
   roles?: { id: string; name: string }[]
   activeRoleId?: string
   models?: { id: string; providerName: string; visionMode?: VisionMode }[]
   activeModelId?: string | null
-  agents?: { id: string; name: string }[]
-  agentGroups?: BadgeSelectGroup[]
-  activeAgentId?: string | null
   attachedImageDataUrl?: string | null
   pendingAttachmentsLength: number
   onAttachImage?: (dataUrl: string) => void
@@ -90,12 +86,8 @@ const AiChatComposerToolbar = memo(({
   onStop,
   onChangeRole,
   onChangeModel,
-  onChangeAgent,
   activeRoleId,
   activeModelId,
-  agents,
-  agentGroups,
-  activeAgentId,
   imageGenerationRunning,
   attachedImageDataUrl,
   pendingAttachmentsLength,
@@ -103,7 +95,6 @@ const AiChatComposerToolbar = memo(({
   t,
   modelGroups,
   roleOptions,
-  agentOptions,
   modelSelectDisabled,
   handleToolClick,
   fileInputRef,
@@ -115,12 +106,8 @@ const AiChatComposerToolbar = memo(({
   onStop: () => void
   onChangeRole?: (roleId: string) => void
   onChangeModel?: (modelId: string) => void
-  onChangeAgent?: (agentId: string) => void
   activeRoleId?: string
   activeModelId?: string | null
-  agents?: { id: string; name: string }[]
-  agentGroups?: BadgeSelectGroup[]
-  activeAgentId?: string | null
   imageGenerationRunning?: boolean
   attachedImageDataUrl?: string | null
   pendingAttachmentsLength: number
@@ -128,7 +115,6 @@ const AiChatComposerToolbar = memo(({
   t: (key: string, params?: Record<string, string | number>) => string
   modelGroups: BadgeSelectGroup[]
   roleOptions: { value: string; label: string }[]
-  agentOptions: { value: string; label: string }[]
   modelSelectDisabled: boolean
   handleToolClick: () => void
   fileInputRef: RefObject<HTMLInputElement | null>
@@ -169,14 +155,6 @@ const AiChatComposerToolbar = memo(({
               onChange={(v) => onChangeRole?.(v)}
             />
           </>
-        )}
-        {!!agents?.length && (
-          <BadgeSelect
-            options={agentOptions}
-            groups={agentGroups}
-            value={activeAgentId ?? ''}
-            onChange={(v) => onChangeAgent?.(v)}
-          />
         )}
       </div>
       <div className="ai-chat-input-tools-right">
@@ -225,14 +203,10 @@ export const AiChatComposer = memo(function AiChatComposer({
   inputPlaceholder,
   onChangeRole,
   onChangeModel,
-  onChangeAgent,
   roles,
   activeRoleId,
   models,
   activeModelId,
-  agents,
-  agentGroups,
-  activeAgentId,
   attachedImageDataUrl,
   onAttachImage,
   onClearImage,
@@ -523,10 +497,6 @@ export const AiChatComposer = memo(function AiChatComposer({
     () => (roles ?? []).map((role) => ({ value: role.id, label: role.name })),
     [roles],
   )
-  const agentOptions = useMemo(
-    () => (agents ?? []).map((agent) => ({ value: agent.id, label: agent.name })),
-    [agents],
-  )
   const modelGroups: BadgeSelectGroup[] = useMemo(() => {
     const grouped = new Map<string, { id: string; label: string; options: { value: string; label: string; showEye?: boolean }[] }>()
     for (const model of models ?? []) {
@@ -545,7 +515,7 @@ export const AiChatComposer = memo(function AiChatComposer({
     return Array.from(grouped.values())
   }, [models])
 
-  const modelSelectDisabled = !!activeAgentId
+  const modelSelectDisabled = false
   return (
     <form
       className="ai-chat-input"
@@ -699,12 +669,8 @@ export const AiChatComposer = memo(function AiChatComposer({
           onStop={onStop}
           onChangeRole={onChangeRole}
           onChangeModel={onChangeModel}
-          onChangeAgent={onChangeAgent}
           activeRoleId={activeRoleId}
           activeModelId={activeModelId}
-          agents={agents}
-          agentGroups={agentGroups}
-          activeAgentId={activeAgentId}
           imageGenerationRunning={imageGenerationRunning}
           attachedImageDataUrl={attachedImageDataUrl}
           pendingAttachmentsLength={pendingAttachments?.length ?? 0}
@@ -712,7 +678,6 @@ export const AiChatComposer = memo(function AiChatComposer({
           t={t}
           modelGroups={modelGroups}
           roleOptions={roleOptions}
-          agentOptions={agentOptions}
           modelSelectDisabled={modelSelectDisabled}
           handleToolClick={handleToolClick}
           fileInputRef={fileInputRef}

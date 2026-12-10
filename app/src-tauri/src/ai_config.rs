@@ -81,6 +81,8 @@ pub struct AgentSettingsCfg {
     pub providers: Vec<AgentProviderCfg>,
     #[serde(default)]
     pub default_provider_id: Option<String>,
+    #[serde(default)]
+    pub default_image_generation_provider_id: Option<String>,
 }
 
 static DEFAULT_AI_SETTINGS_JSON: &str = include_str!("../ai_settings.default.json");
@@ -263,6 +265,7 @@ pub async fn load_agent_settings(app: AppHandle) -> ResultPayload<AgentSettingsC
                 serde_json::from_slice(&bytes).unwrap_or(AgentSettingsCfg {
                     providers: Vec::new(),
                     default_provider_id: None,
+                    default_image_generation_provider_id: None,
                 });
             ok(cfg, trace)
         }
@@ -270,6 +273,7 @@ pub async fn load_agent_settings(app: AppHandle) -> ResultPayload<AgentSettingsC
             AgentSettingsCfg {
                 providers: Vec::new(),
                 default_provider_id: None,
+                default_image_generation_provider_id: None,
             },
             trace,
         ),

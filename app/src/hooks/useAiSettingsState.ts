@@ -20,7 +20,7 @@ const emptyDraft: ProviderDraft = {
   apiKey: '',
   modelsInput: '',
   description: '',
-  providerType: '',
+  providerType: 'openai',
   visionMode: 'disabled',
   geminiThinkingLevel: 'disabled',
 }
@@ -154,10 +154,10 @@ export function useAiSettingsState(initial: AiSettingsState | null) {
       apiKey: draft.apiKey.trim(),
       models: models.map((m) => ({ id: m, visionMode: draft.visionMode || 'disabled' })),
       defaultModelId: models[0],
-      providerType: (draft.providerType || 'dify') as ProviderType,
+      providerType: (draft.providerType || 'openai') as ProviderType,
       visionMode: draft.visionMode || 'disabled',
       geminiThinkingLevel:
-        (draft.providerType || 'dify') === 'gemini'
+        (draft.providerType || 'openai') === 'gemini'
           ? draft.geminiThinkingLevel || 'disabled'
           : 'disabled',
     }
@@ -231,10 +231,10 @@ export function useAiSettingsState(initial: AiSettingsState | null) {
           name: draft.name.trim(),
           baseUrl: draft.baseUrl.trim(),
           apiKey: draft.apiKey.trim(),
-          providerType: (draft.providerType || 'dify') as ProviderType,
+          providerType: (draft.providerType || 'openai') as ProviderType,
           visionMode: draft.visionMode || 'disabled',
           geminiThinkingLevel:
-            (draft.providerType || 'dify') === 'gemini'
+            (draft.providerType || 'openai') === 'gemini'
               ? draft.geminiThinkingLevel || 'disabled'
               : 'disabled',
           models: nextModels,
@@ -344,7 +344,7 @@ export function useAiSettingsState(initial: AiSettingsState | null) {
       apiKey: provider.apiKey,
       modelsInput,
       description: provider.description ?? '',
-      providerType: provider.providerType ?? 'dify',
+      providerType: provider.providerType === 'dify' ? 'openai' : provider.providerType ?? 'openai',
       visionMode: provider.visionMode === 'enabled' ? 'enabled' : 'disabled',
       geminiThinkingLevel: provider.geminiThinkingLevel ?? 'disabled',
     })
@@ -360,7 +360,7 @@ export function useAiSettingsState(initial: AiSettingsState | null) {
       apiKey: provider.apiKey,
       modelsInput: '',
       description: provider.description ?? '',
-      providerType: provider.providerType ?? 'dify',
+      providerType: provider.providerType === 'dify' ? 'openai' : provider.providerType ?? 'openai',
       visionMode: provider.visionMode === 'enabled' ? 'enabled' : 'disabled',
       geminiThinkingLevel: provider.geminiThinkingLevel ?? 'disabled',
     })

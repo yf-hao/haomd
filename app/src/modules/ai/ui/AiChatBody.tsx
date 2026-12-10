@@ -18,7 +18,6 @@ import type {
   EphemeralAiChatMessage,
   EphemeralImageGenerationResultMessage,
 } from './imageGenerationEphemeral'
-import type { BadgeSelectGroup } from './BadgeSelect'
 import { useThemeContext } from '../../theme/ThemeContext'
 import {
   resolveAiChatEffectiveBackground,
@@ -65,10 +64,6 @@ export interface AiChatBodyProps {
   models?: { id: string; providerName: string; visionMode?: VisionMode }[]
   activeModelId?: string | null
   onChangeModel?: (modelId: string) => void
-  agents?: { id: string; name: string }[]
-  agentGroups?: BadgeSelectGroup[]
-  activeAgentId?: string | null
-  onChangeAgent?: (agentId: string) => void
   /** 当前输入区已附加的图片（data URL），用于控制发送按钮状态与提示 */
   attachedImageDataUrl?: string | null
   /** 选择图片并转换为 data URL 后的回调 */
@@ -141,10 +136,6 @@ export const AiChatBody: FC<AiChatBodyProps> = ({
   models,
   activeModelId,
   onChangeModel,
-  agents,
-  agentGroups,
-  activeAgentId,
-  onChangeAgent,
   attachedImageDataUrl,
   onAttachImage,
   onClearImage,
@@ -545,10 +536,6 @@ export const AiChatBody: FC<AiChatBodyProps> = ({
         models={models}
         activeModelId={activeModelId}
         onChangeModel={onChangeModel}
-        agents={agents}
-        agentGroups={agentGroups}
-        activeAgentId={activeAgentId}
-        onChangeAgent={onChangeAgent}
         attachedImageDataUrl={attachedImageDataUrl}
         pendingAttachmentsLength={pendingAttachments?.length ?? 0}
         onAttachImage={onAttachImage}

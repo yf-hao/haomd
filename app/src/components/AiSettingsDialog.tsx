@@ -132,7 +132,7 @@ export const AiSettingsDialog: FC<AiSettingsDialogProps> = ({ open, onClose }) =
     try {
       const baseUrl = draft.baseUrl.trim()
       const apiKey = draft.apiKey.trim()
-      const providerType = draft.providerType || 'dify'
+      const providerType = draft.providerType || 'openai'
       const failed: string[] = []
 
       for (const modelId of models) {
@@ -285,10 +285,10 @@ export const AiSettingsDialog: FC<AiSettingsDialogProps> = ({ open, onClose }) =
         apiKey: draft.apiKey.trim(),
         models: models.map((m) => ({ id: m })),
         defaultModelId: models[0],
-        providerType: (draft.providerType || 'dify') as ProviderType,
+        providerType: (draft.providerType || 'openai') as ProviderType,
         visionMode: draft.visionMode || undefined,
         geminiThinkingLevel:
-          (draft.providerType || 'dify') === 'gemini'
+          (draft.providerType || 'openai') === 'gemini'
             ? draft.geminiThinkingLevel || 'disabled'
             : 'disabled',
       }
@@ -327,10 +327,10 @@ export const AiSettingsDialog: FC<AiSettingsDialogProps> = ({ open, onClose }) =
                   name: draft.name.trim(),
                   baseUrl: draft.baseUrl.trim(),
                   apiKey: draft.apiKey.trim(),
-                  providerType: (draft.providerType || 'dify') as ProviderType,
+                  providerType: (draft.providerType || 'openai') as ProviderType,
                   visionMode: draft.visionMode || 'disabled',
                   geminiThinkingLevel:
-                    (draft.providerType || 'dify') === 'gemini'
+                    (draft.providerType || 'openai') === 'gemini'
                       ? draft.geminiThinkingLevel || 'disabled'
                       : 'disabled',
                   models: nextModels,
@@ -401,7 +401,6 @@ export const AiSettingsDialog: FC<AiSettingsDialogProps> = ({ open, onClose }) =
                   onChange={(e) => updateDraftField('providerType', e.target.value)}
                   onFocus={() => setActiveField('providerType')}
                 >
-                  <option value="dify">{t('provider.dify')}</option>
                   <option value="openai">{t('provider.openaiCompatible')}</option>
                   <option value="gemini">{t('provider.gemini')}</option>
                 </select>

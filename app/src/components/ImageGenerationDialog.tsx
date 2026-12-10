@@ -10,11 +10,6 @@ import {
   runImageGenerationWithAgent,
 } from '../modules/ai/agents/imageGeneration/imageGenerationAgentService'
 import {
-  appendImageGenerationHistory,
-  listImageGenerationHistory,
-  type ImageGenerationHistoryItem,
-} from '../modules/ai/agents/imageGeneration/imageGenerationHistoryRepo'
-import {
   buildImageMarkdown,
   insertGeneratedImageIntoEditor,
   saveRemoteImageWithDialog,
@@ -44,7 +39,6 @@ export const ImageGenerationDialog: FC<ImageGenerationDialogProps> = ({
   const [error, setError] = useState<string | null>(null)
   const [actionMessage, setActionMessage] = useState<string | null>(null)
   const [result, setResult] = useState<ImageGenerationResult | null>(null)
-  const [history, setHistory] = useState<ImageGenerationHistoryItem[]>([])
 
   useEffect(() => {
     if (!open) return
@@ -65,7 +59,6 @@ export const ImageGenerationDialog: FC<ImageGenerationDialogProps> = ({
         setError(null)
         setActionMessage(null)
         setResult(null)
-        setHistory(listImageGenerationHistory())
         setStatus('idle')
       } catch (err) {
         if (disposed) return
@@ -105,13 +98,6 @@ export const ImageGenerationDialog: FC<ImageGenerationDialogProps> = ({
     try {
       const nextResult = await runImageGenerationWithAgent(selectedAgent, { prompt: prompt.trim() })
       setResult(nextResult)
-      appendImageGenerationHistory({
-        agentId: selectedAgent.id,
-        agentName: selectedAgent.name,
-        prompt: prompt.trim(),
-        result: nextResult,
-      })
-      setHistory(listImageGenerationHistory())
       setActionMessage(null)
       setStatus('succeeded')
     } catch (err) {
@@ -232,10 +218,6 @@ export const ImageGenerationDialog: FC<ImageGenerationDialogProps> = ({
                   src={result.imageUrl}
                   alt={t('imageGeneration.resultAlt')}
                 />
-                <div className="image-generation-meta">
-                  <div>{t('imageGeneration.taskIdLabel', { taskId: result.taskId })}</div>
-                  <div className="image-generation-url">{result.imageUrl}</div>
-                </div>
                 <div className="image-generation-preview-actions">
                   <Button variant="tertiary" onClick={handleCopyUrl}>
                     {t('imageGeneration.copyUrl')}
@@ -265,35 +247,6 @@ export const ImageGenerationDialog: FC<ImageGenerationDialogProps> = ({
             ) : (
               <div className="image-generation-empty">{t('imageGeneration.emptyResult')}</div>
             )}
-            <div className="image-generation-history">
-              <div className="image-generation-history-title">{t('imageGeneration.recentHistory')}</div>
-              {history.length === 0 ? (
-                <div className="image-generation-empty">{t('imageGeneration.emptyHistory')}</div>
-              ) : (
-                history.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className="image-generation-history-item"
-                    onClick={() => {
-                      setPrompt(item.prompt)
-                      setActionMessage(null)
-                      setError(null)
-                      setResult({
-                        taskId: item.taskId,
-                        imageUrl: item.imageUrl,
-                      })
-                      setStatus('succeeded')
-                    }}
-                  >
-                    <span className="image-generation-history-prompt">{item.prompt}</span>
-                    <span className="image-generation-history-meta">
-                      {item.agentName} · {new Date(item.createdAt).toLocaleString()}
-                    </span>
-                  </button>
-                ))
-              )}
-            </div>
           </div>
         </div>
         <div className="modal-actions">
@@ -301,7 +254,8 @@ export const ImageGenerationDialog: FC<ImageGenerationDialogProps> = ({
             {t('common.cancel')}
           </Button>
           <Button onClick={handleGenerate} loading={status === 'running'}>
-            {t('imageGeneration.generate')}
+            {status === 'running' && <span className="image-generation-button-spinner" aria-hidden="true" />}
+            {status === 'running' ? t('imageGeneration.generating') : t('imageGeneration.generate')}
           </Button>
         </div>
       </div>
