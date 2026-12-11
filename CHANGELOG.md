@@ -2,6 +2,32 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v0.21.0] - 2026-12-11
+
+### 中文
+
+本次更新为 AI Chat 加入上下文图片生成能力，并完善 IMA 云端内容、Skills 导入和编辑器粘贴体验。
+
+#### 主要更新
+
+* **AI Chat 图片生成**：聊天模型可根据当前对话调用默认图片生成模型；也可使用 `/image` 明确请求生成，并按对话顺序显示图片结果。
+* **图片模型支持**：接入 OpenAI Images API，支持配置默认图片生成模型，并在图片生成界面展示结果。
+* **IMA 云端内容**：支持查看 IMA 云端笔记与知识库，并改进笔记图片缓存及过期链接诊断。
+* **Skills 导入**：支持从 ZIP 压缩包导入 Skill。
+* **编辑器与会话体验**：展示会话压缩进度；修复新建文档中使用 Ctrl+V 粘贴文本时误触发图片粘贴提示的问题。
+
+### English
+
+This release adds context-aware image generation to AI Chat and improves IMA cloud content, Skills import, and editor paste behavior.
+
+#### Key Updates
+
+* **AI Chat Image Generation**: Chat models can call the default image generation model using conversation context. Use `/image` for an explicit request, and generated images stay in conversation order.
+* **Image Model Support**: Add the OpenAI Images API, configurable default image generation models, and result previews in the image generation interface.
+* **IMA Cloud Content**: Browse IMA cloud notes and knowledge bases, with improved note image caching and expired-link diagnostics.
+* **Skills Import**: Import Skills from ZIP archives.
+* **Editor and Session Experience**: Show conversation compression progress and fix Ctrl+V text paste incorrectly triggering an image-paste warning in new documents.
+
 ## [v0.20.0] - 2026-11-15
 
 ### 中文
