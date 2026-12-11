@@ -126,7 +126,7 @@ describe('Sidebar', () => {
         }
         renderWithI18n(<Sidebar {...props} />)
         showFoldersSection()
-        const btn = screen.getByTitle('在当前文件夹中新建文件')
+        const btn = screen.getByTitle('新建文件')
         fireEvent.click(btn)
         expect(onToolbarNewFileInCurrentFolder).toHaveBeenCalled()
     })

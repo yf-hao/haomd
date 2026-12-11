@@ -833,7 +833,7 @@ export const Sidebar = memo(function Sidebar({ standaloneFiles, folderRoots, tre
         if (browserSection !== 'folders') return
         const target = event.target as HTMLElement
         if (!target.closest('.sidebar-body')) return
-        if (target.closest('.sidebar-folder-row, .tree-row.dir, .folder-section-actions, button, input, [role="button"]')) return
+        if (target.closest(`${fileBrowserRowSelector}, .sidebar-folder-row, .folder-section-actions, button, input, [role="button"]`)) return
         selection.clear()
         onClearDirectorySelection?.()
       }}

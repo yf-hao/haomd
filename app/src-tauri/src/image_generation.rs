@@ -93,7 +93,13 @@ pub async fn run_openai_image_generation(
         .build()
     {
         Ok(client) => client,
-        Err(err) => return err_payload(ErrorCode::UNKNOWN, format!("初始化图片生成客户端失败: {err}"), trace_id),
+        Err(err) => {
+            return err_payload(
+                ErrorCode::UNKNOWN,
+                format!("初始化图片生成客户端失败: {err}"),
+                trace_id,
+            )
+        }
     };
     let mut body = json!({ "model": req.model_id.trim(), "prompt": req.prompt.trim() });
     if let Some(size) = openai_image_size(req.aspect_ratio.as_deref()) {
@@ -107,37 +113,88 @@ pub async fn run_openai_image_generation(
         .await
     {
         Ok(response) => response,
-        Err(err) => return err_payload(ErrorCode::IoError, format!("请求 OpenAI Images API 失败: {err}"), trace_id),
+        Err(err) => {
+            return err_payload(
+                ErrorCode::IoError,
+                format!("请求 OpenAI Images API 失败: {err}"),
+                trace_id,
+            )
+        }
     };
     let status = response.status();
     let bytes = match response.bytes().await {
         Ok(bytes) => bytes,
-        Err(err) => return err_payload(ErrorCode::IoError, format!("读取图片生成响应失败: {err}"), trace_id),
+        Err(err) => {
+            return err_payload(
+                ErrorCode::IoError,
+                format!("读取图片生成响应失败: {err}"),
+                trace_id,
+            )
+        }
     };
     let payload: Value = match serde_json::from_slice(&bytes) {
         Ok(payload) => payload,
         Err(err) => {
             let body = String::from_utf8_lossy(&bytes);
-            return err_payload(ErrorCode::UNKNOWN, format!("解析图片生成响应失败 (HTTP {}): {} ({err})", status.as_u16(), body.chars().take(500).collect::<String>()), trace_id);
+            return err_payload(
+                ErrorCode::UNKNOWN,
+                format!(
+                    "解析图片生成响应失败 (HTTP {}): {} ({err})",
+                    status.as_u16(),
+                    body.chars().take(500).collect::<String>()
+                ),
+                trace_id,
+            );
         }
     };
     if !status.is_success() {
-        let message = payload.pointer("/error/message").and_then(Value::as_str)
+        let message = payload
+            .pointer("/error/message")
+            .and_then(Value::as_str)
             .unwrap_or("服务返回错误");
-        return err_payload(ErrorCode::UNKNOWN, format!("OpenAI Images API 错误 (HTTP {}): {message}", status.as_u16()), trace_id);
+        return err_payload(
+            ErrorCode::UNKNOWN,
+            format!(
+                "OpenAI Images API 错误 (HTTP {}): {message}",
+                status.as_u16()
+            ),
+            trace_id,
+        );
     }
-    let image = payload.get("data").and_then(Value::as_array).and_then(|items| items.first());
-    let image_url = image.and_then(|item| item.get("url")).and_then(Value::as_str)
+    let image = payload
+        .get("data")
+        .and_then(Value::as_array)
+        .and_then(|items| items.first());
+    let image_url = image
+        .and_then(|item| item.get("url"))
+        .and_then(Value::as_str)
         .map(ToOwned::to_owned)
-        .or_else(|| image.and_then(|item| item.get("b64_json")).and_then(Value::as_str)
-            .map(|encoded| format!("data:image/png;base64,{encoded}")));
+        .or_else(|| {
+            image
+                .and_then(|item| item.get("b64_json"))
+                .and_then(Value::as_str)
+                .map(|encoded| format!("data:image/png;base64,{encoded}"))
+        });
     let Some(image_url) = image_url else {
-        return err_payload(ErrorCode::UNKNOWN, "图片生成成功响应中没有图片 URL 或 b64_json".to_string(), trace_id);
+        return err_payload(
+            ErrorCode::UNKNOWN,
+            "图片生成成功响应中没有图片 URL 或 b64_json".to_string(),
+            trace_id,
+        );
     };
-    let task_id = payload.get("id").and_then(Value::as_str)
+    let task_id = payload
+        .get("id")
+        .and_then(Value::as_str)
         .map(ToOwned::to_owned)
         .unwrap_or_else(|| format!("image-{}", chrono::Utc::now().timestamp_millis()));
-    ok(OpenAiImageGenerationResult { task_id, image_url, raw: payload }, trace_id)
+    ok(
+        OpenAiImageGenerationResult {
+            task_id,
+            image_url,
+            raw: payload,
+        },
+        trace_id,
+    )
 }
 
 fn trim_trailing_slash(input: &str) -> &str {

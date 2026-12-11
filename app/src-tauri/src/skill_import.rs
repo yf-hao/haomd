@@ -25,12 +25,18 @@ fn parse_skill_frontmatter(markdown: &str) -> Result<(String, String, String), S
             if key.trim() == "description" && matches!(value, "|" | ">" | "|-" | ">-") {
                 let mut parts = Vec::new();
                 for continuation in lines.iter().skip(index + 1) {
-                    if continuation.trim().is_empty() { continue; }
-                    if !continuation.starts_with(char::is_whitespace) { break; }
+                    if continuation.trim().is_empty() {
+                        continue;
+                    }
+                    if !continuation.starts_with(char::is_whitespace) {
+                        break;
+                    }
                     parts.push(continuation.trim());
                 }
                 let joined = parts.join(" ").trim().to_string();
-                if !joined.is_empty() { description = Some(joined); }
+                if !joined.is_empty() {
+                    description = Some(joined);
+                }
                 continue;
             }
             let value = value
@@ -220,12 +226,18 @@ pub async fn import_skill_from_archive(
             Ok(entry) => entry,
             Err(err) => return invalid_skill(format!("读取 ZIP 条目失败: {err}"), trace),
         };
-        if entry.is_dir() { continue; }
+        if entry.is_dir() {
+            continue;
+        }
         let enclosed = match entry.enclosed_name() {
             Some(path) => path.to_path_buf(),
             None => return invalid_skill("ZIP 包含非法路径", trace),
         };
-        if entry.unix_mode().map(|mode| mode & 0o170000 == 0o120000).unwrap_or(false) {
+        if entry
+            .unix_mode()
+            .map(|mode| mode & 0o170000 == 0o120000)
+            .unwrap_or(false)
+        {
             return invalid_skill("ZIP 不允许包含符号链接", trace);
         }
         total_size = total_size.saturating_add(entry.size() as usize);
@@ -239,9 +251,25 @@ pub async fn import_skill_from_archive(
         files.push((enclosed, contents));
     }
 
-    let skill_files: Vec<_> = files.iter().filter(|(path, _)| path.file_name().and_then(|n| n.to_str()) == Some("SKILL.md")).collect();
-    let primary = skill_files.iter().find(|(path, _)| path.parent().map(|p| p.as_os_str().is_empty()).unwrap_or(false))
-        .or_else(|| skill_files.iter().find(|(path, _)| path.parent().and_then(Path::file_name).and_then(|n| n.to_str()) == Some("ima-skill")))
+    let skill_files: Vec<_> = files
+        .iter()
+        .filter(|(path, _)| path.file_name().and_then(|n| n.to_str()) == Some("SKILL.md"))
+        .collect();
+    let primary = skill_files
+        .iter()
+        .find(|(path, _)| {
+            path.parent()
+                .map(|p| p.as_os_str().is_empty())
+                .unwrap_or(false)
+        })
+        .or_else(|| {
+            skill_files.iter().find(|(path, _)| {
+                path.parent()
+                    .and_then(Path::file_name)
+                    .and_then(|n| n.to_str())
+                    == Some("ima-skill")
+            })
+        })
         .or_else(|| skill_files.first());
     let Some((primary_path, primary_bytes)) = primary else {
         return invalid_skill("ZIP 中没有找到 SKILL.md", trace);
@@ -258,27 +286,68 @@ pub async fn import_skill_from_archive(
     let prefix = primary_path.parent().unwrap_or(Path::new("")).to_path_buf();
     let mut combined = body;
     for (path, bytes) in &files {
-        if path == &primary_path || path.file_name().and_then(|n| n.to_str()) != Some("SKILL.md") { continue; }
-        if !path.starts_with(&prefix) { continue; }
-        let text = match String::from_utf8(bytes.clone()) { Ok(text) => text, Err(_) => continue };
+        if path == &primary_path || path.file_name().and_then(|n| n.to_str()) != Some("SKILL.md") {
+            continue;
+        }
+        if !path.starts_with(&prefix) {
+            continue;
+        }
+        let text = match String::from_utf8(bytes.clone()) {
+            Ok(text) => text,
+            Err(_) => continue,
+        };
         let module_name = path.strip_prefix(&prefix).unwrap_or(path).display();
-        let (_, _, module_body) = match parse_skill_frontmatter(&text) { Ok(parsed) => parsed, Err(_) => (String::new(), String::new(), text) };
-        combined.push_str(&format!("\n\n---\n\n## 附属模块：{module_name}\n\n{module_body}"));
+        let (_, _, module_body) = match parse_skill_frontmatter(&text) {
+            Ok(parsed) => parsed,
+            Err(_) => (String::new(), String::new(), text),
+        };
+        combined.push_str(&format!(
+            "\n\n---\n\n## 附属模块：{module_name}\n\n{module_body}"
+        ));
     }
 
     // Persist first, then copy safe archive paths into the resulting skill.
     let summary = persist_imported_skill(&app, name, description, combined, trace.clone()).await;
-    let id = match &summary { crate::ResultPayload::Ok { data, .. } => data.id.clone(), _ => return summary };
-    let root = match skills_root_dir(&app) { Ok(root) => root, Err(err) => return err_payload(ErrorCode::IoError, format!("获取 Skills 目录失败: {err}"), trace) };
+    let id = match &summary {
+        crate::ResultPayload::Ok { data, .. } => data.id.clone(),
+        _ => return summary,
+    };
+    let root = match skills_root_dir(&app) {
+        Ok(root) => root,
+        Err(err) => {
+            return err_payload(
+                ErrorCode::IoError,
+                format!("获取 Skills 目录失败: {err}"),
+                trace,
+            )
+        }
+    };
     let destination = root.join(id);
     for (relative, contents) in files {
-        if relative == primary_path || !relative.starts_with(&prefix) { continue; }
-        let relative = relative.strip_prefix(&prefix).unwrap_or(&relative).to_path_buf();
+        if relative == primary_path || !relative.starts_with(&prefix) {
+            continue;
+        }
+        let relative = relative
+            .strip_prefix(&prefix)
+            .unwrap_or(&relative)
+            .to_path_buf();
         let target = destination.join(relative);
         if let Some(parent) = target.parent() {
-            if let Err(err) = fs::create_dir_all(parent).await { return err_payload(ErrorCode::IoError, format!("创建 Skill 附属目录失败: {err}"), trace); }
+            if let Err(err) = fs::create_dir_all(parent).await {
+                return err_payload(
+                    ErrorCode::IoError,
+                    format!("创建 Skill 附属目录失败: {err}"),
+                    trace,
+                );
+            }
         }
-        if let Err(err) = fs::write(target, contents).await { return err_payload(ErrorCode::IoError, format!("写入 Skill 附属文件失败: {err}"), trace); }
+        if let Err(err) = fs::write(target, contents).await {
+            return err_payload(
+                ErrorCode::IoError,
+                format!("写入 Skill 附属文件失败: {err}"),
+                trace,
+            );
+        }
     }
     summary
 }
